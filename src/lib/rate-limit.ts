@@ -1,31 +1,33 @@
 import { prisma } from '@/lib/db';
 
-/** PostgreSQL-backed fixed-window rate limit. The caller should pass a hashed identity. */
+/**
+ * Límite de uso por ventana fija, guardado en PostgreSQL. Quien llama pasa una identidad ya hasheada.
+ *
+ * Es una sola sentencia atómica (INSERT ... ON CONFLICT DO UPDATE): no abre transacción ni puede fallar
+ * por choques entre pedidos simultáneos con la misma clave, que es lo normal cuando miles de personas
+ * comparten la conexión del shopping.
+ */
 export async function checkRateLimit(key: string, limit: number, windowMs: number) {
-  // Las peticiones simultáneas con la misma clave chocan en la transacción Serializable (P2034):
-  // se reintenta con espera aleatoria en lugar de devolver un 500 al comercio.
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      return await attemptRateLimit(key, limit, windowMs);
-    } catch (error) {
-      const conflict = error && typeof error === 'object' && 'code' in error && (error.code === 'P2034' || error.code === 'P2002');
-      if (!conflict || attempt >= 6) throw error;
-      await new Promise((resolve) => setTimeout(resolve, 15 + Math.random() * 35 * (attempt + 1)));
-    }
-  }
-}
-
-async function attemptRateLimit(key: string, limit: number, windowMs: number) {
-  const now = new Date();
-  const resetAt = new Date(now.getTime() + windowMs);
-  return prisma.$transaction(async (tx) => {
-    const current = await tx.rateLimitBucket.findUnique({ where: { key } });
-    if (!current || current.resetAt <= now) {
-      await tx.rateLimitBucket.upsert({ where: { key }, create: { key, count: 1, resetAt }, update: { count: 1, resetAt } });
-      return { allowed: true, remaining: limit - 1 };
-    }
-    if (current.count >= limit) return { allowed: false, remaining: 0 };
-    await tx.rateLimitBucket.update({ where: { key }, data: { count: { increment: 1 } } });
-    return { allowed: true, remaining: limit - current.count - 1 };
-  }, { isolationLevel: 'Serializable' });
+  const windowSeconds = windowMs / 1000;
+  const rows = await prisma.$queryRaw<{ count: number }[]>`
+    INSERT INTO "rate_limit_buckets" ("key", "count", "resetAt", "updatedAt")
+    VALUES (
+      ${key},
+      1,
+      (now() AT TIME ZONE 'UTC') + (${windowSeconds}::double precision * interval '1 second'),
+      (now() AT TIME ZONE 'UTC')
+    )
+    ON CONFLICT ("key") DO UPDATE SET
+      "count" = CASE
+        WHEN "rate_limit_buckets"."resetAt" <= (now() AT TIME ZONE 'UTC') THEN 1
+        ELSE "rate_limit_buckets"."count" + 1
+      END,
+      "resetAt" = CASE
+        WHEN "rate_limit_buckets"."resetAt" <= (now() AT TIME ZONE 'UTC') THEN EXCLUDED."resetAt"
+        ELSE "rate_limit_buckets"."resetAt"
+      END,
+      "updatedAt" = (now() AT TIME ZONE 'UTC')
+    RETURNING "count"`;
+  const count = Number(rows[0]?.count ?? 1);
+  return { allowed: count <= limit, remaining: Math.max(0, limit - count) };
 }

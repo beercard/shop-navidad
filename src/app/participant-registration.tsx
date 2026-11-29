@@ -43,18 +43,20 @@ function rulesLink(rulesUrl: string | null | undefined, shopping: ShoppingBrandI
   return { href: `https://${MALL_SITES[shopping]}`, label: MALL_SITES[shopping] };
 }
 
-function validate(values: { firstName: string; lastName: string; dni: string; phone: string; consent: boolean }): FieldErrors {
+function validate(values: { firstName: string; lastName: string; dni: string; phone: string; consent: boolean }, recover = false): FieldErrors {
   const errors: FieldErrors = {};
-  if (!values.firstName.trim()) errors.firstName = 'Ingresá tu nombre.';
-  else if (!NAME_PATTERN.test(values.firstName.trim())) errors.firstName = 'Escribí tu nombre solo con letras.';
-  if (!values.lastName.trim()) errors.lastName = 'Ingresá tu apellido.';
-  else if (!NAME_PATTERN.test(values.lastName.trim())) errors.lastName = 'Escribí tu apellido solo con letras.';
+  if (!recover) {
+    if (!values.firstName.trim()) errors.firstName = 'Ingresá tu nombre.';
+    else if (!NAME_PATTERN.test(values.firstName.trim())) errors.firstName = 'Escribí tu nombre solo con letras.';
+    if (!values.lastName.trim()) errors.lastName = 'Ingresá tu apellido.';
+    else if (!NAME_PATTERN.test(values.lastName.trim())) errors.lastName = 'Escribí tu apellido solo con letras.';
+  }
   if (!values.dni) errors.dni = 'Ingresá tu DNI.';
   else if (!/^\d{7,8}$/.test(values.dni)) errors.dni = 'El DNI tiene 7 u 8 números, sin puntos.';
   const phoneDigits = values.phone.replace(/\D/g, '');
   if (!phoneDigits) errors.phone = 'Ingresá tu celular.';
   else if (phoneDigits.length < 10 || phoneDigits.length > 13) errors.phone = 'Ingresá el celular con código de área, sin el 0 y sin el 15.';
-  if (!values.consent) errors.consent = 'Marcá la casilla para poder participar.';
+  if (!recover && !values.consent) errors.consent = 'Marcá la casilla para poder participar.';
   return errors;
 }
 
@@ -76,6 +78,8 @@ function serverError(code: unknown, message: unknown): { field?: Field; text: st
       return { field: 'consent', text: 'Solo pueden participar mayores de 18 años.' };
     case 'CONSENT_REQUIRED':
       return { field: 'consent', text: 'Marcá la casilla para poder participar.' };
+    case 'NOT_REGISTERED':
+      return { text: 'No encontramos un registro con ese DNI y ese celular. Revisá los dos datos, o tocá “Es mi primera vez” para registrarte.' };
     case 'RATE_LIMITED':
       return { text: 'Hiciste varios intentos seguidos. Esperá unos minutos y probá de nuevo.' };
     case 'CAMPAIGN_NOT_ACTIVE':
@@ -106,12 +110,15 @@ export function ParticipantRegistration({
   const [loading, setLoading] = useState(false);
   const [legal, setLegal] = useState<'terms' | 'privacy' | null>(null);
   const [logoFailed, setLogoFailed] = useState(false);
+  // "Ya me registré": otro navegador u otro celular. Solo pide DNI + celular y recupera toques y premios.
+  const [recover, setRecover] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
   const legalRef = useRef<HTMLDivElement>(null);
   const fieldRefs = useRef<Partial<Record<Field, HTMLInputElement | null>>>({});
   const dismissRef = useRef(onDismiss);
   useEffect(() => { dismissRef.current = onDismiss; }, [onDismiss]);
-  const rules = rulesLink(rulesUrl, shopping);
+  const rules = { href: `/${shopping}/bases`, label: 'las bases completas' };
+  void rulesLink; void rulesUrl;
 
   // Diálogo modal: foco inicial en la hoja, la página de fondo no se desplaza y el foco vuelve a donde estaba al cerrar.
   useEffect(() => {
@@ -166,7 +173,7 @@ export function ParticipantRegistration({
     event.preventDefault();
     if (loading) return;
     setFormError('');
-    const found = validate({ firstName, lastName, dni, phone, consent });
+    const found = validate({ firstName, lastName, dni, phone, consent }, recover);
     if (Object.keys(found).length) { showErrors(found); return; }
     setErrors({});
     setLoading(true);
@@ -183,6 +190,7 @@ export function ParticipantRegistration({
           consent: true,
           adult: true,
           consentVersion: '2026-v2',
+          recover,
         }),
       });
       const data = await response.json().catch(() => ({}));
@@ -243,14 +251,20 @@ export function ParticipantRegistration({
               <span className="registration-wordmark">{brand.name}</span>
             )}
           </div>
-          <h2 id={id('title')} className="registration-title">Completá tus datos</h2>
+          <h2 id={id('title')} className="registration-title">{recover ? 'Recuperá tus toques' : 'Completá tus datos'}</h2>
           <p id={id('subtitle')} className="registration-subtitle">
-            Es una sola vez. Después hacés cada toque navideño sin volver a cargarlos.
+            {recover
+              ? 'Ingresá el mismo DNI y el mismo celular con los que te registraste. Tus toques y tus premios vuelven a este celular.'
+              : 'Es una sola vez. Después hacés cada toque navideño sin volver a cargarlos.'}
           </p>
+          <div className="mode-switch" role="group" aria-label="Tipo de ingreso">
+            <button type="button" data-testid="registration-mode-new" aria-pressed={!recover} onClick={() => { setRecover(false); setErrors({}); setFormError(''); }}>Es mi primera vez</button>
+            <button type="button" data-testid="registration-mode-recover" aria-pressed={recover} onClick={() => { setRecover(true); setErrors({}); setFormError(''); }}>Ya me registré</button>
+          </div>
         </div>
 
         <form onSubmit={handleSubmit} className="registration-form" data-testid="registration-form" noValidate>
-          <div className="form-row">
+          {!recover && <div className="form-row">
             <div className="form-group">
               <label htmlFor={id('firstName')} className="form-label">Nombre</label>
               <input
@@ -297,7 +311,7 @@ export function ParticipantRegistration({
               />
               {errors.lastName && <p id={id('lastName-error')} className="field-error">{errors.lastName}</p>}
             </div>
-          </div>
+          </div>}
 
           <div className="form-group">
             <label htmlFor={id('dni')} className="form-label">DNI</label>
@@ -349,7 +363,7 @@ export function ParticipantRegistration({
             <p id={id('phone-help')} className="form-help">Con código de área, sin el 0 y sin el 15. Lo usamos para identificar tus toques y canjear premios.</p>
           </div>
 
-          <div className="form-group">
+          {!recover && <div className="form-group">
             <div className="checkbox-row">
               <input
                 id={id('consent')}
@@ -371,21 +385,21 @@ export function ParticipantRegistration({
               </span>
             </div>
             {errors.consent && <p id={id('consent-error')} className="field-error">{errors.consent}</p>}
-          </div>
+          </div>}
 
           {formError && (
             <div className="registration-error" data-testid="registration-error-msg" role="alert">{formError}</div>
           )}
 
           <button type="submit" className="registration-submit-btn" data-testid="registration-submit-btn" disabled={loading} aria-busy={loading}>
-            {loading ? 'Guardando…' : submitLabel}
+            {loading ? (recover ? 'Buscando…' : 'Guardando…') : recover ? 'Recuperar mis toques' : submitLabel}
           </button>
 
           <p className="registration-smallprint">
-            Solo pueden participar mayores de 18 años. Bases y condiciones en{' '}
+            Solo pueden participar mayores de 18 años, una vez por DNI. Para retirar un premio se presenta el DNI. Leé{' '}
             <a href={rules.href} target="_blank" rel="noopener noreferrer" className="link-inline">{rules.label}</a>.
           </p>
-          <p className="registration-smallprint">¿Cambiaste de celular? Ingresá el mismo DNI y celular y recuperás tus premios.</p>
+          {!recover && <p className="registration-smallprint">¿Cambiaste de celular o abriste con otro navegador? Tocá “Ya me registré”.</p>}
         </form>
 
         {legal && (
@@ -398,9 +412,10 @@ export function ParticipantRegistration({
                     <p><strong>Organizador.</strong> Campaña oficial de {brand.name}{campaignName ? `: ${campaignName}` : ''}.</p>
                     <p><strong>Quiénes participan.</strong> Personas mayores de 18 años que registren su nombre, apellido, DNI y celular.</p>
                     <p><strong>Cómo se juega.</strong> Cada esfera con deseo que encuentres en el shopping habilita un único toque navideño por participante.</p>
-                    <p><strong>Premios.</strong> Se entrega como máximo un premio instantáneo por participante durante la campaña. Cada premio indica hasta cuándo y en qué locales se canjea, y se presenta en persona en el local.</p>
+                    <p><strong>Premios.</strong> Cada toque sortea al instante un premio entre los disponibles del día, hasta agotar stock. Los premios son personales: se retiran en el local adherido presentando el DNI de quien se registró y el código, hasta el 24 de diciembre de 2026.</p>
+                    <p><strong>Una persona, un registro.</strong> Cada DNI participa una sola vez por shopping, aunque use varios celulares.</p>
                     <p>
-                      <a href={rules.href} target="_blank" rel="noopener noreferrer" className="link-inline">Ver las bases completas en {rules.label}</a>
+                      <a href={rules.href} target="_blank" rel="noopener noreferrer" className="link-inline">Ver las bases completas</a>
                     </p>
                   </div>
                 </>
@@ -409,7 +424,7 @@ export function ParticipantRegistration({
                   <h3 id={id('legal-title')}>Aviso de privacidad</h3>
                   <div className="legal-content">
                     <p><strong>Qué datos pedimos.</strong> Nombre, apellido, DNI y celular.</p>
-                    <p><strong>Para qué los usamos.</strong> Para identificar tu participación, evitar registros duplicados, recuperar tus premios si cambiás de celular y validar el canje en los locales adheridos.</p>
+                    <p><strong>Para qué los usamos.</strong> Para identificar tu participación, evitar registros duplicados, recuperar tus premios si cambiás de celular y validar el canje en los locales adheridos. Al canjear, el local ve tu nombre y tu DNI para compararlos con tu documento.</p>
                     <p><strong>Qué no hacemos.</strong> No pedimos contraseñas, no publicamos tus datos y no te enviamos publicidad no deseada.</p>
                   </div>
                 </>
@@ -509,6 +524,10 @@ export function ParticipantRegistration({
           color: var(--brand-text, #203a31);
         }
         .registration-subtitle { margin: 0; font-size: 16px; line-height: 1.45; color: var(--brand-text-muted, #5f6d66); }
+        .mode-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 8px; padding: 4px; border-radius: 14px; background: var(--brand-surface, #f1ece2); }
+        .mode-switch button { min-height: 44px; padding: 0 8px; border: none; border-radius: 10px; background: transparent; color: var(--brand-text-muted, #5f6d66); font: 700 15px/1.2 var(--brand-font-body, system-ui, sans-serif); cursor: pointer; }
+        .mode-switch button[aria-pressed="true"] { background: #fff; color: var(--reg-red); box-shadow: 0 1px 4px rgb(0 0 0 / 0.14); }
+        .mode-switch button:focus-visible { outline: 3px solid var(--brand-focus, #8a5a1f); outline-offset: 2px; }
         .registration-form { display: flex; flex-direction: column; gap: 14px; }
         .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
         @media (max-width: 359px) {

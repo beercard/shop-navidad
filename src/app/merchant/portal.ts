@@ -1,7 +1,7 @@
 /* Utilidades del portal de comercios: llamadas al servidor, formato del código y de fechas. Sin estado ni React. */
 
 export type MerchantSession = { user: { id: string; name: string }; merchant: { id: string; slug: string; name: string; shopping: { slug: string; name: string } } };
-export type Preview = { prize: { name: string; description: string | null }; campaign: string; expiresAt: string; maskedCode: string; participant?: { firstName: string | null } };
+export type Preview = { prize: { name: string; description: string | null }; campaign: string; expiresAt: string; maskedCode: string; participant?: { firstName: string | null; fullName?: string | null; dni?: string | null } };
 export type Redeemed = { ok: true; prize: { name: string }; campaign: string; redeemedAt: string; alreadyRedeemed?: boolean };
 export type HistoryRow = { id: string; maskedCode: string; redeemedAt: string | null; prize: { name: string }; campaign: { name: string }; redeemedBy: { name: string } | null };
 export type HistoryResponse = { todayCount: number; periodCount?: number; redemptions: HistoryRow[] };

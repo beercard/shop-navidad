@@ -67,6 +67,8 @@ export type PreregistrationInput = {
   adult: boolean;
   consentVersion?: string;
   clientIp?: string;
+  /** "Ya me registré": solo DNI + celular. No crea registros nuevos; si no existe, avisa. */
+  recoverOnly?: boolean;
 };
 
 export type PreregistrationResult =
@@ -81,7 +83,7 @@ export type PreregistrationResult =
     }
   | {
       success: false;
-      status: 'invalid_input' | 'identity_conflict' | 'rate_limited' | 'campaign_not_found';
+      status: 'invalid_input' | 'identity_conflict' | 'rate_limited' | 'campaign_not_found' | 'not_registered';
       code: string;
       error: string;
     };
@@ -114,8 +116,12 @@ export function hashDni(dniDigits: string): string {
 export async function registerOrRecoverParticipant(input: PreregistrationInput): Promise<PreregistrationResult> {
   const clientIp = input.clientIp ?? 'unknown';
 
-  // 1. Rate limiting por IP (máximo 20 intentos de registro cada 15 minutos)
-  const ipLimit = await checkRateLimit(`phone-reg:ip:${sha256(clientIp)}`, 20, 15 * 60_000);
+  // 1. Techo por IP. Es alto a propósito: en el shopping miles de personas comparten la misma conexión.
+  //    El abuso fino se frena por sesión, por celular y por DNI.
+  const sessionLimit = await checkRateLimit(`phone-reg:session:${sha256(input.token)}`, 15, 15 * 60_000);
+  const ipLimit = sessionLimit.allowed
+    ? await checkRateLimit(`phone-reg:ip:${sha256(clientIp)}`, 30000, 15 * 60_000)
+    : sessionLimit;
   if (!ipLimit.allowed) {
     return {
       success: false,
@@ -126,7 +132,8 @@ export async function registerOrRecoverParticipant(input: PreregistrationInput):
   }
 
   // 2. Validación de aceptación de términos y mayoría de edad
-  if (!input.consent) {
+  const recoverOnly = input.recoverOnly === true;
+  if (!recoverOnly && !input.consent) {
     return {
       success: false,
       status: 'invalid_input',
@@ -134,7 +141,7 @@ export async function registerOrRecoverParticipant(input: PreregistrationInput):
       error: 'Debés aceptar las Bases y Condiciones y el Aviso de Privacidad para participar.',
     };
   }
-  if (input.adult !== true) {
+  if (!recoverOnly && input.adult !== true) {
     return {
       success: false,
       status: 'invalid_input',
@@ -144,9 +151,9 @@ export async function registerOrRecoverParticipant(input: PreregistrationInput):
   }
 
   // 3. Nombre, apellido y DNI
-  const firstName = normalizePersonName(input.firstName);
-  const lastName = normalizePersonName(input.lastName);
-  if (!firstName || !lastName) {
+  const firstName = recoverOnly ? '' : normalizePersonName(input.firstName);
+  const lastName = recoverOnly ? '' : normalizePersonName(input.lastName);
+  if (!recoverOnly && (!firstName || !lastName)) {
     return {
       success: false,
       status: 'invalid_input',
@@ -281,8 +288,8 @@ export async function registerOrRecoverParticipant(input: PreregistrationInput):
     }
 
     const identityData = {
-      firstName,
-      lastName,
+      // En la recuperación no se pisan el nombre y el apellido ya guardados.
+      ...(recoverOnly ? {} : { firstName, lastName }),
       dni,
       dniHash,
       phone: phoneE164,
@@ -301,7 +308,16 @@ export async function registerOrRecoverParticipant(input: PreregistrationInput):
     });
 
     const found = byDni ?? byPhone;
+    if (recoverOnly && (!found || !found.dniHash)) {
+      return {
+        success: false,
+        status: 'not_registered',
+        code: 'NOT_REGISTERED',
+        error: 'No encontramos un registro con ese DNI y ese celular. Revisá los datos o completá el formulario.',
+      };
+    }
     if (found) {
+      const knownFirstName = recoverOnly ? (found.firstName ?? '') : (firstName ?? '');
       const keepOrSetConsent = {
         adultConfirmedAt: found.adultConfirmedAt ?? now,
         consentAt: found.consentAt ?? now,
@@ -317,7 +333,7 @@ export async function registerOrRecoverParticipant(input: PreregistrationInput):
           participantId: found.id,
           phone: phoneE164,
           maskedPhone,
-          firstName,
+          firstName: knownFirstName,
           message: 'Tus datos ya están registrados en este dispositivo.',
         };
       }
@@ -350,7 +366,7 @@ export async function registerOrRecoverParticipant(input: PreregistrationInput):
         participantId: found.id,
         phone: phoneE164,
         maskedPhone,
-        firstName,
+        firstName: knownFirstName,
         message: '¡Te reconocimos! Tu progreso y tus cupones ya están en este dispositivo.',
       };
     }
@@ -403,10 +419,11 @@ export async function registerOrRecoverParticipant(input: PreregistrationInput):
       participantId,
       phone: phoneE164,
       maskedPhone,
-      firstName,
+      firstName: firstName ?? '',
       message: '¡Registro completado! Ya podés participar y ver tus premios.',
     };
-  });
+    // Con mucha gente a la vez puede tardar en liberarse una conexión: se espera en vez de fallar a los 2 segundos.
+  }, { maxWait: 12_000, timeout: 15_000 });
 }
 
 export async function readCollectionProgress(

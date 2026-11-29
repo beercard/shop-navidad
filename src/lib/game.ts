@@ -116,7 +116,7 @@ async function existingResult(
 /**
  * El servidor es la única autoridad:
  * 1. Valida shopping, cartel/ubicación activa y vigencia de campaña.
- * 2. Serializa las operaciones por participante (SELECT ... FOR UPDATE dentro de transacción Serializable).
+ * 2. Serializa las operaciones por participante (SELECT ... FOR UPDATE) y por premio elegido (candado de fila).
  * 3. Regla 1: Una jugada por (campaña + participante + cartel). Escaneos repetidos devuelven el resultado previo sin duplicar jugadas ni participaciones de sorteo.
  * 4. Regla 2: Se puede ganar en cada cartel. Límites: registro obligatorio si `settings.requireRegistration`, tope opcional de premios
  *    por persona (`settings.maxPrizesPerPerson`), `maxPerPerson` por premio y `dailyLimit` por premio (día de Argentina).
@@ -303,15 +303,37 @@ export async function playCard(input: {
             // El stock y el tope diario se respetan siempre.
             const allowRepeat = settingsRecord(campaign.settings).alwaysWin === true && eligible.length === 0;
             const pool = allowRepeat ? [...underDailyLimit] : [...eligible];
+            const dayStart = startOfArgentinaDay(now);
             while (pool.length && !selected) {
               const weighted = chooseWeighted(pool);
               if (!weighted) break;
+              const discard = () => pool.splice(pool.findIndex(({ id }) => id === weighted.id), 1);
+              // Candado sobre el premio elegido hasta el final de la transacción: quienes compiten por el mismo
+              // premio pasan de a uno, así el stock y el tope del día se controlan con datos ya confirmados.
+              // Los que sacan premios distintos no se esperan entre sí.
+              const locked = await tx.$queryRaw<{ remainingStock: number }[]>`
+                SELECT "remainingStock" FROM "prizes" WHERE id = ${weighted.id} AND active = true FOR UPDATE`;
+              const stockNow = Number(locked[0]?.remainingStock ?? 0);
+              if (stockNow <= 0) {
+                discard();
+                continue;
+              }
+              if (autoPace || weighted.dailyLimit !== null) {
+                const givenToday = await tx.participation.count({
+                  where: { prizeId: weighted.id, createdAt: { gte: dayStart } },
+                });
+                const cap = weighted.dailyLimit ?? Math.ceil((stockNow + givenToday) / daysLeft);
+                if (givenToday >= cap) {
+                  discard();
+                  continue;
+                }
+              }
               const reserved = await tx.prize.updateMany({
                 where: { id: weighted.id, remainingStock: { gt: 0 } },
                 data: { remainingStock: { decrement: 1 } },
               });
               if (reserved.count === 1) selected = weighted;
-              else pool.splice(pool.findIndex(({ id }) => id === weighted.id), 1);
+              else discard();
             }
           } else {
             await tx.event.create({
@@ -462,7 +484,9 @@ export async function playCard(input: {
               : undefined,
           };
         },
-        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 15_000 },
+        // Read Committed + candados explícitos (fila del participante y fila del premio elegido). Con Serializable,
+        // todos los toques simultáneos de una campaña chocaban entre sí y la mitad terminaba en error bajo carga.
+        { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, maxWait: 10_000, timeout: 15_000 },
       );
     } catch (error) {
       if (error instanceof GameError) throw error;

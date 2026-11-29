@@ -8,63 +8,91 @@ import { readCollectionProgress, participantCookieName } from '@/lib/participant
 import { maskPhone } from '@/lib/phone';
 import { sha256 } from '@/lib/security';
 
+const CAMPAIGN_CACHE_MS = 10_000;
+const campaignCache = new Map<string, { at: number; value: Promise<Awaited<ReturnType<typeof queryCampaign>>> }>();
+
+/**
+ * Shopping + campaña vigente con premios, tarjetas y pistas. Es lo mismo para todas las personas, así que se
+ * guarda `CAMPAIGN_CACHE_MS` en memoria: con miles de celulares abiertos evita repetir la consulta más pesada en cada pedido.
+ * El stock que se muestra puede tener hasta 10 segundos de atraso; el sorteo siempre usa el stock real.
+ */
+function loadCampaign(shoppingSlug: string, requestedCampaign: string | undefined, requestedCardId: string | undefined) {
+  const key = [shoppingSlug, requestedCampaign ?? '', requestedCardId ?? ''].join('|');
+  const hit = campaignCache.get(key);
+  if (hit && Date.now() - hit.at < CAMPAIGN_CACHE_MS) return hit.value;
+  const value = queryCampaign(shoppingSlug, requestedCampaign, requestedCardId);
+  campaignCache.set(key, { at: Date.now(), value });
+  value.catch(() => campaignCache.delete(key));
+  if (campaignCache.size > 500) {
+    for (const [oldKey, entry] of campaignCache) if (Date.now() - entry.at >= CAMPAIGN_CACHE_MS) campaignCache.delete(oldKey);
+  }
+  return value;
+}
+
+async function queryCampaign(shoppingSlug: string, requestedCampaign: string | undefined, requestedCardId: string | undefined) {
+  const shopping = await prisma.shopping.findUnique({ where: { slug: shoppingSlug } });
+  if (!shopping?.active) return { shopping: null, campaign: null };
+  const now = new Date();
+  const campaign = await prisma.campaign.findFirst({
+    where: {
+      shoppingId: shopping.id,
+      ...(requestedCampaign ? { slug: requestedCampaign } : {}),
+      ...(requestedCardId
+        ? {
+            cards: {
+              some: {
+                shoppingId: shopping.id,
+                publicId: requestedCardId,
+                status: 'ACTIVE',
+                OR: [{ locationId: null }, { place: { active: true } }],
+              },
+            },
+          }
+        : {}),
+      status: 'ACTIVE',
+      startsAt: { lte: now },
+      endsAt: { gt: now },
+    },
+    include: {
+      prizes: {
+        where: { shoppingId: shopping.id, active: true },
+        orderBy: { name: 'asc' },
+        include: { merchants: { where: { merchant: { active: true } }, select: { merchant: { select: { name: true } } } } },
+      },
+      cards: {
+        where: {
+          shoppingId: shopping.id,
+          status: 'ACTIVE',
+          OR: [{ locationId: null }, { place: { active: true } }],
+        },
+        select: { id: true, publicId: true, location: true, kind: true, place: { select: { sector: true } } },
+        orderBy: { publicId: 'asc' },
+      },
+      clues: {
+        where: { shoppingId: shopping.id, active: true, startsAt: { lte: now }, endsAt: { gt: now } },
+        orderBy: { startsAt: 'desc' },
+        select: { text: true, startsAt: true, endsAt: true, card: { select: { publicId: true } } },
+      },
+    },
+  });
+
+  return { shopping, campaign };
+}
+
 export async function GET(request: NextRequest, context: { params: Promise<{ shoppingSlug: string }> }) {
   if (!process.env.DATABASE_URL) return serviceUnavailable();
   try {
     const { shoppingSlug } = await context.params;
-    const shopping = await prisma.shopping.findUnique({ where: { slug: shoppingSlug } });
-    if (!shopping?.active) {
-      return NextResponse.json({ error: 'No encontramos este shopping.', code: 'SHOPPING_NOT_FOUND' }, { status: 404 });
-    }
-    const now = new Date();
-    const requestedCampaign = request.nextUrl.searchParams.get('campaign')?.trim();
-    const requestedCardId = request.nextUrl.searchParams.get('cardId')?.trim();
+    const requestedCampaign = request.nextUrl.searchParams.get('campaign')?.trim() || undefined;
+    const requestedCardId = request.nextUrl.searchParams.get('cardId')?.trim() || undefined;
     if (requestedCardId && (requestedCardId.length > 40 || !/^[a-zA-Z0-9_-]+$/.test(requestedCardId))) {
       return NextResponse.json({ error: 'El identificador de tarjeta no es válido.', code: 'INVALID_CARD_ID' }, { status: 400 });
     }
-
-    const campaign = await prisma.campaign.findFirst({
-      where: {
-        shoppingId: shopping.id,
-        ...(requestedCampaign ? { slug: requestedCampaign } : {}),
-        ...(requestedCardId
-          ? {
-              cards: {
-                some: {
-                  shoppingId: shopping.id,
-                  publicId: requestedCardId,
-                  status: 'ACTIVE',
-                  OR: [{ locationId: null }, { place: { active: true } }],
-                },
-              },
-            }
-          : {}),
-        status: 'ACTIVE',
-        startsAt: { lte: now },
-        endsAt: { gt: now },
-      },
-      include: {
-        prizes: {
-          where: { shoppingId: shopping.id, active: true },
-          orderBy: { name: 'asc' },
-          include: { merchants: { where: { merchant: { active: true } }, select: { merchant: { select: { name: true } } } } },
-        },
-        cards: {
-          where: {
-            shoppingId: shopping.id,
-            status: 'ACTIVE',
-            OR: [{ locationId: null }, { place: { active: true } }],
-          },
-          select: { id: true, publicId: true, location: true, kind: true, place: { select: { sector: true } } },
-          orderBy: { publicId: 'asc' },
-        },
-        clues: {
-          where: { shoppingId: shopping.id, active: true, startsAt: { lte: now }, endsAt: { gt: now } },
-          orderBy: { startsAt: 'desc' },
-          select: { text: true, startsAt: true, endsAt: true, card: { select: { publicId: true } } },
-        },
-      },
-    });
+    const now = new Date();
+    const { shopping, campaign } = await loadCampaign(shoppingSlug, requestedCampaign, requestedCardId);
+    if (!shopping) {
+      return NextResponse.json({ error: 'No encontramos este shopping.', code: 'SHOPPING_NOT_FOUND' }, { status: 404 });
+    }
 
     if (!campaign) {
       return NextResponse.json(

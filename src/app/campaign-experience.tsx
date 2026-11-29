@@ -3,7 +3,7 @@
 // Aplicación de la campaña "Toque Navideño" para los tres shoppings.
 // El toque se hace siempre desde la página de cada esfera (/<shopping>/<id>, a la que llevan el QR y el NFC);
 // acá la persona ve sus toques, las esferas que le faltan, los premios posibles y los que ya ganó.
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import Image from 'next/image';
 import { brandCssVariables, getShoppingBrand, type ShoppingBrandId } from '@/lib/brand';
 import styles from './campaign-app.module.css';
@@ -155,7 +155,7 @@ export function CampaignExperience({ initialShopping }: { initialShopping: Shopp
           {view === 'mis-premios' && <MyPrizesScreen shopping={shopping} collected={collected} total={total} rulesUrl={campaign?.campaign?.rulesUrl} onGo={goTo} />}
         </div>
 
-        <footer className={styles.appFooter}><span>{brand.name}</span></footer>
+        <div className={styles.tabSpacer} aria-hidden="true" />
 
         <nav className={styles.tabbar} aria-label="Secciones de la campaña">
           {VIEWS.map((item) => (
@@ -175,11 +175,17 @@ function HomeScreen({ brandName, shopping, firstName, collectedIds, total, prize
 }) {
   const collected = collectedIds.length;
   const percent = Math.min(100, Math.round((collected / Math.max(total, 1)) * 100));
+  const heroLogo = getShoppingBrand(shopping).logo;
   return (
     <section className={`${styles.home} ${styles.xmasHome}`} aria-labelledby="home-title">
       {/* Portada de campaña: mismo lenguaje que el cartel impreso (rojo, dorado y estrellas). */}
       <div className={styles.xmasHero}>
         <XmasSky />
+        {heroLogo.src && (
+          <span className={`${styles.xmasHeroLogo} ${shopping === 'uniplaza' ? styles.xmasHeroLogoDark : ''}`}>
+            <Image src={heroLogo.src} alt={heroLogo.alt} width={LOGO_SIZES[shopping][0]} height={LOGO_SIZES[shopping][1]} unoptimized priority style={{ height: shopping === 'sarmiento' ? 78 : 44, width: 'auto' }} />
+          </span>
+        )}
         <h1 id="home-title" className={styles.xmasTitle}>
           <span className={styles.xmasTitleLead}>Llegó el toque</span>
           <em className={styles.xmasTitleWord}>Navideño</em>
@@ -218,10 +224,13 @@ function HomeScreen({ brandName, shopping, firstName, collectedIds, total, prize
       <section className={styles.xmasSteps} aria-labelledby="steps-title">
         <h2 id="steps-title">Cómo participar</h2>
         <ol>
-          <li><StepIcon kind="search" /><div><b>Encontrá una esfera</b><span>Hay {total} repartidas por el shopping.</span></div></li>
-          <li><StepIcon kind="scan" /><div><b>Hacé tu toque</b><span>Escaneá el QR o acercá el celular a la esfera.</span></div></li>
-          <li><StepIcon kind="gift" /><div><b>Retirá tu premio</b><span>Mostrá tu código en el local adherido.</span></div></li>
+          <li><StepIcon kind="search" /><div><b>Encontrá una esfera</b><span>Hay {total} repartidas por el shopping, cada una con un deseo.</span></div></li>
+          <li><StepIcon kind="scan" /><div><b>Hacé tu toque</b><span>Escaneá el QR con la cámara o acercá el celular a la esfera.</span></div></li>
+          <li><StepIcon kind="spark" /><div><b>Descubrí la magia de la Navidad y ganá</b><span>Cada toque revela un deseo para el mundo y un premio para vos, al instante.</span></div></li>
+          <li><StepIcon kind="gift" /><div><b>Retirá tu premio</b><span>Mostrá tu DNI y tu código en el local adherido, hasta el 24 de diciembre.</span></div></li>
         </ol>
+        <HowToPlay total={total} brandName={brandName} />
+        <a className={styles.basesLink} href={`/${shopping}/bases`}>Bases y condiciones</a>
         {prizeCount > 0 && <button type="button" className={styles.xmasClue} onClick={() => onGo('premios')}><span>{prizeCount} premios distintos para ganar</span><b aria-hidden="true">Ver →</b></button>}
       </section>
 
@@ -339,8 +348,53 @@ function XmasSky() {
   );
 }
 
-function StepIcon({ kind }: { kind: 'search' | 'scan' | 'gift' }) {
+/** Ayuda "Cómo se juega": el paso a paso completo en una ventana, sin salir de la portada. */
+function HowToPlay({ total, brandName }: { total: number; brandName: string }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const steps: Array<[string, string]> = [
+    ['Buscá las esferas', `En ${brandName} hay ${total} esferas navideñas. Cada una tiene un cartel con un código QR y un deseo: Paz, Amor, Salud, Felicidad o Éxitos.`],
+    ['Escaneá el QR o acercá el celular', 'Abrí la cámara del celular y apuntá al código QR del cartel. Si tu celular tiene NFC, también podés apoyarlo sobre el cartel. No hace falta instalar nada.'],
+    ['Completá tus datos una sola vez', 'La primera vez te pedimos nombre, apellido, DNI y celular. Solo pueden participar mayores de 18 años, y cada persona participa una sola vez con su DNI.'],
+    ['Hacé tu toque', 'Tocá “Hacer mi toque”. La esfera se enciende y te muestra el deseo y el premio que ganaste.'],
+    ['Guardá tu premio', 'Cada premio queda guardado en “Mis premios”, con su código y su QR. Podés volver a verlo cuando quieras desde este mismo celular.'],
+    ['Retiralo en el local', 'Andá al local adherido que figura en el premio con tu DNI y mostrá el código. El local controla que el DNI sea el de quien ganó. Tenés tiempo hasta el 24 de diciembre.'],
+    ['Seguí buscando', `Vale un toque por esfera y por persona. Cuantas más esferas encuentres, más premios distintos te llevás: son ${total} en total.`],
+  ];
+  return (
+    <>
+      <button type="button" className={styles.howLink} onClick={() => ref.current?.showModal()}>
+        <span aria-hidden="true">?</span> Cómo se juega, paso a paso
+      </button>
+      <dialog ref={ref} className={styles.howDialog} aria-labelledby="how-title" onClick={(event) => { if (event.target === ref.current) ref.current?.close(); }}>
+        <div className={styles.howDialogBody}>
+          <header>
+            <h2 id="how-title">Cómo se juega</h2>
+            <button type="button" className={styles.howClose} onClick={() => ref.current?.close()} aria-label="Cerrar">×</button>
+          </header>
+          <ol>
+            {steps.map(([title, text], index) => (
+              <li key={title}><span className={styles.howNumber} aria-hidden="true">{index + 1}</span><div><b>{title}</b><p>{text}</p></div></li>
+            ))}
+          </ol>
+          <div className={styles.howTips}>
+            <b>Para tener en cuenta</b>
+            <ul>
+              <li>Si cambiás de celular o abrís la página con otro navegador, tocá “Ya me registré” e ingresá el mismo DNI y el mismo número: recuperás tus toques y tus premios.</li>
+              <li>Los premios son personales: se entregan solo a quien presenta el DNI con el que se registró.</li>
+              <li>Los premios son por sorteo al instante y están sujetos al stock de cada día.</li>
+              <li>La campaña va del 1 al 24 de diciembre.</li>
+            </ul>
+          </div>
+          <button type="button" className={styles.howDone} onClick={() => ref.current?.close()}>Entendido</button>
+        </div>
+      </dialog>
+    </>
+  );
+}
+
+function StepIcon({ kind }: { kind: 'search' | 'scan' | 'gift' | 'spark' }) {
   const paths = {
+    spark: <path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9zM18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z" />,
     search: <><circle cx="10.8" cy="10.8" r="6.2" /><path d="m15.3 15.3 4.2 4.2" /></>,
     scan: <path d="M8 4H5a1 1 0 0 0-1 1v3m12-4h3a1 1 0 0 1 1 1v3M4 16v3a1 1 0 0 0 1 1h3m12-4v3a1 1 0 0 1-1 1h-3M8 12h8" />,
     gift: <><rect x="4" y="10" width="16" height="10" rx="1.5" /><path d="M3 7.5h18V10H3zM12 7.5V20m0-12.5c-2-4-5.5-3-4.5-1S10.5 7.5 12 7.5zm0 0c2-4 5.5-3 4.5-1S13.5 7.5 12 7.5z" /></>,

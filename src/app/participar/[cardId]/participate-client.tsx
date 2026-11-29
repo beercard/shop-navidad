@@ -120,7 +120,7 @@ const TITLES: Record<View, [string, string]> = {
 
 const LEADS: Record<View, string> = {
   ready: 'Encontrá las esferas con deseos para el mundo, hacé tu toque y llevate un premio para vos.',
-  won: 'Mostrá este premio en el local para canjearlo.',
+  won: 'Para retirarlo, mostrá tu DNI y este código en el local.',
   no_prize: 'Tu toque navideño quedó registrado.',
   already: 'Cada esfera se juega una sola vez. Tus premios siguen guardados.',
   not_started: 'El toque navideño empieza el 1 de diciembre. Volvé a tocar esta esfera ese día.',
@@ -367,7 +367,7 @@ export default function ParticipateClient({ cardId, lockedShopping, channel }: {
             {result?.prize?.description && <p className={styles.prizeDesc}>{result.prize.description}</p>}
             {result?.redeemCode && (
               <div className={styles.voucher}>
-                <p className={styles.how}>Mostrá este QR en el local. Si no se puede escanear, dictá el código.</p>
+                <p className={styles.how}>Andá al local con tu DNI y mostrá este QR. Si no se puede escanear, dictá el código.</p>
                 {result.redeemQr && <Image unoptimized src={result.redeemQr} width={240} height={240} alt={`Código QR de canje para ${prizeName || 'tu premio'}`} />}
                 <code className={styles.code} aria-label={`Código de canje ${result.redeemCode}`}>{result.redeemCode}</code>
                 <button type="button" className={styles.copy} onClick={copyCode}>{copied ? <CheckIcon /> : <CopyIcon />}{copied ? 'Código copiado' : 'Copiar código'}</button>

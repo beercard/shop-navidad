@@ -8,11 +8,13 @@ import { apiError, serviceUnavailable } from '@/lib/http';
 import { participantCookieName, readParticipantToken, setParticipantCookie } from '@/lib/participants';
 import { checkRateLimit } from '@/lib/rate-limit';
 import { sha256 } from '@/lib/security';
-import QRCode from 'qrcode';
+import { redeemQrDataUrl } from '@/lib/qr';
 
 const ALLOWED_KEYS = new Set(['shoppingSlug', 'cardId', 'idempotencyKey']);
-// Compromiso: sin verificación de teléfono, una IP puede abrir hasta este número de identidades nuevas por día y shopping.
-const NEW_PLAYER_LIMIT_PER_DAY = 5;
+// Techos por IP pensados para miles de personas detrás de la misma conexión del shopping.
+// El control de identidad real es el registro con DNI + celular, no la IP.
+const NEW_PLAYER_LIMIT_PER_DAY = 100000;
+const IP_PLAY_CEILING = 150000;
 const TAMPER_KEYS = new Set([
   'prizeId',
   'prize',
@@ -107,7 +109,15 @@ export async function POST(request: NextRequest) {
     token = readParticipantToken(request);
     const clientIp =
       getClientIp(request);
-    const limit = await checkRateLimit(`play:${sha256(clientIp)}:${payload.shoppingSlug}`, 30, 15 * 60_000);
+    // En un shopping casi todos salen por la misma IP (WiFi del lugar o la operadora): el límite fino va por
+    // persona (su sesión) y el de IP queda solo como techo contra automatizaciones.
+    const sessionCookie = request.cookies.get(participantCookieName)?.value;
+    const personLimit = sessionCookie
+      ? await checkRateLimit(`play:session:${sha256(sessionCookie)}:${payload.shoppingSlug}`, 40, 15 * 60_000)
+      : { allowed: true };
+    const limit = personLimit.allowed
+      ? await checkRateLimit(`play:${sha256(clientIp)}:${payload.shoppingSlug}`, IP_PLAY_CEILING, 15 * 60_000)
+      : personLimit;
     if (!limit.allowed) {
       await logSuspiciousPlay(payload.shoppingSlug, 'RATE_LIMITED', []);
       return NextResponse.json(
@@ -131,7 +141,7 @@ export async function POST(request: NextRequest) {
 
     const result = await playCard({ ...payload, token, idempotencyKey: payload.idempotencyKey ?? randomUUID() });
     const redeemQr = result.redeemCode
-      ? await QRCode.toDataURL(result.redeemCode, { width: 240, margin: 2, errorCorrectionLevel: 'M' })
+      ? await redeemQrDataUrl(result.redeemCode)
       : undefined;
     const response = NextResponse.json({ ...result, redeemQr }, { headers: { 'Cache-Control': 'private, no-store' } });
     setParticipantCookie(response, token);

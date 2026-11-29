@@ -255,6 +255,7 @@ model Participation {
   @@unique([participantId, idempotencyKey])
   @@unique([id, shoppingId, campaignId])
   @@index([campaignId, shoppingId, createdAt])
+  @@index([prizeId, createdAt])
   @@map("participations")
 }
 

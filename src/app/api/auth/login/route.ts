@@ -18,7 +18,7 @@ export async function POST(request: NextRequest) {
     const normalizedEmail = email.trim().toLowerCase();
     const limit = await checkRateLimit(`login:${sha256(normalizedEmail)}`, 8, 15 * 60_000);
     if (!limit.allowed) return NextResponse.json({ error: 'Demasiados intentos. Esperá unos minutos y probá otra vez.', code: 'RATE_LIMITED' }, { status: 429 });
-    const ipLimit = await checkRateLimit(`login-ip:${sha256(getClientIp(request))}`, 40, 15 * 60_000);
+    const ipLimit = await checkRateLimit(`login-ip:${sha256(getClientIp(request))}`, 400, 15 * 60_000);
     if (!ipLimit.allowed) return NextResponse.json({ error: 'Demasiados intentos desde tu conexión. Esperá unos minutos.', code: 'RATE_LIMITED' }, { status: 429 });
     const user = await prisma.adminUser.findUnique({ where: { email: normalizedEmail } });
     // Siempre se ejecuta bcrypt, exista o no el usuario, para que el tiempo de respuesta no revele qué correos existen.

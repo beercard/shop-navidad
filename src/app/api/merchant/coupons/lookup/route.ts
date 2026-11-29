@@ -39,8 +39,8 @@ export async function POST(request: NextRequest) {
           },
         },
         campaign: { select: { name: true, status: true, startsAt: true, endsAt: true } },
-        // Datos de apoyo para el mostrador: solo el primer nombre y el comercio que ya canjeó (mismo shopping).
-        participation: { select: { participant: { select: { firstName: true } } } },
+        // Datos para el mostrador: nombre y DNI de quien ganó (el local los compara con el documento) y el comercio que ya canjeó.
+        participation: { select: { participant: { select: { firstName: true, lastName: true, dni: true } } } },
         redeemedMerchant: { select: { name: true } },
       },
     });
@@ -70,14 +70,19 @@ export async function POST(request: NextRequest) {
     if (redeemCode.status === 'REVOKED') return NextResponse.json({ error: 'Cupón anulado. Pedile al cliente que consulte con el shopping.', code: 'CODE_REVOKED', prize }, { status: 410, headers: noStore });
     if (redeemCode.status !== 'ISSUED' || redeemCode.expiresAt <= now) return NextResponse.json({ error: 'Cupón vencido.', code: 'CODE_EXPIRED', expiresAt: redeemCode.expiresAt.toISOString(), prize }, { status: 410, headers: noStore });
     if (!redeemCode.prize.active || redeemCode.campaign.status !== 'ACTIVE' || redeemCode.campaign.startsAt > now || redeemCode.campaign.endsAt <= now) return NextResponse.json({ error: 'La campaña o el premio ya no están vigentes.', code: 'OFFER_UNAVAILABLE', prize }, { status: 410, headers: noStore });
-    const firstName = redeemCode.participation.participant.firstName?.trim().split(/\s+/)[0] || null;
+    const holder = redeemCode.participation.participant;
+    const firstName = holder.firstName?.trim().split(/\s+/)[0] || null;
     return NextResponse.json({
       valid: true,
       prize: { name: redeemCode.prize.name, description: redeemCode.prize.description },
       campaign: redeemCode.campaign.name,
       expiresAt: redeemCode.expiresAt.toISOString(),
       maskedCode: `••••-${input.code.slice(-4)}`,
-      participant: { firstName },
+      participant: {
+        firstName,
+        fullName: [holder.firstName, holder.lastName].map((part) => part?.trim()).filter(Boolean).join(' ') || null,
+        dni: holder.dni ?? null,
+      },
     }, { headers: noStore });
   } catch (error) { return apiError(error); }
 }

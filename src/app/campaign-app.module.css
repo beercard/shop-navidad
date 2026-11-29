@@ -2423,6 +2423,12 @@
   box-shadow: 0 -8px 28px rgb(16 35 44 / 12%);
 }
 
+/* Aire al final de cada pantalla para que la barra de navegación fija no tape el último botón. */
+.tabSpacer {
+  flex: 0 0 calc(104px + env(safe-area-inset-bottom, 0px));
+  margin-top: auto;
+}
+
 .appFooter {
   margin-top: auto;
   margin-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
@@ -2746,6 +2752,10 @@
 
   .appFooter {
     margin-bottom: 0;
+  }
+
+  .tabSpacer {
+    flex-basis: 20px;
   }
 }
 
@@ -3076,6 +3086,135 @@
   outline: 3px solid var(--xmas-gold-light);
   outline-offset: 3px;
 }
+
+/* Ayuda "Cómo se juega" */
+.howLink {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 14px;
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 2px solid var(--xmas-red, #b3121f);
+  border-radius: 14px;
+  background: transparent;
+  color: var(--xmas-red, #b3121f);
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.howLink span {
+  width: 24px;
+  height: 24px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--xmas-red, #b3121f);
+  color: #fff;
+  font-size: 14px;
+}
+.basesLink {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  margin-top: 6px;
+  color: var(--brand-text-muted, #5f6d66);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.howDialog {
+  width: min(440px, calc(100vw - 24px));
+  max-height: min(86svh, 720px);
+  padding: 0;
+  border: 0;
+  border-radius: 22px;
+  background: #fffdf8;
+  color: #2a1a14;
+  box-shadow: 0 30px 80px rgb(40 0 8 / 45%);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.howDialog::backdrop { background: rgb(60 4 12 / 62%); }
+.howDialog[open] { animation: howIn 0.22s ease-out; }
+@keyframes howIn { from { opacity: 0; transform: translateY(14px); } }
+@media (prefers-reduced-motion: reduce) { .howDialog[open] { animation: none; } }
+.howDialogBody { padding: 0 18px 18px; }
+.howDialogBody header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0 -18px 6px;
+  padding: 16px 18px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: linear-gradient(135deg, #a50f1c, #cf1e2b);
+  color: #fff;
+}
+.howDialogBody h2 { margin: 0; font: 700 22px/1.15 var(--brand-font-display, Georgia, serif); color: #ffe2a8; }
+.howClose {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 16%);
+  color: #fff;
+  font-size: 26px;
+  line-height: 1;
+  cursor: pointer;
+}
+.howDialogBody ol { margin: 14px 0 0; padding: 0; list-style: none; display: grid; gap: 14px; }
+.howDialogBody ol li { display: flex; gap: 12px; align-items: flex-start; }
+.howNumber {
+  flex: 0 0 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #b3121f;
+  color: #fff;
+  font-weight: 800;
+  font-size: 15px;
+  box-shadow: 0 0 0 3px #f3d9a4;
+}
+.howDialogBody ol b { display: block; font-size: 15.5px; color: #2a1a14; }
+.howDialogBody ol p { margin: 3px 0 0; font-size: 14px; line-height: 1.45; color: #5b4a43; }
+.howTips { margin-top: 18px; padding: 14px; border-radius: 14px; background: #f8ecd6; font-size: 13.5px; line-height: 1.45; color: #4a372f; }
+.howTips ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; }
+.howDone {
+  width: 100%;
+  min-height: 50px;
+  margin-top: 16px;
+  border: 0;
+  border-radius: 14px;
+  background: #b3121f;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.howLink:focus-visible, .howClose:focus-visible, .howDone:focus-visible { outline: 3px solid #e8b84a; outline-offset: 2px; }
+
+/* Logo oficial del shopping sobre la portada, en una placa para que conserve sus colores. */
+.xmasHero:has(.xmasHeroLogo) { padding-top: 26px; }
+.xmasHeroLogo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 16px;
+  padding: 12px 20px;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 10px 26px rgb(70 0 12 / 32%), 0 0 0 2px rgb(240 200 120 / 55%);
+}
+.xmasHeroLogo img { display: block; max-width: 200px; object-fit: contain; }
+.xmasHeroLogoDark { background: #17323f; }
 
 .xmasHeroPlace {
   margin: 14px 0 0;

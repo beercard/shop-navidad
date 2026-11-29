@@ -1,0 +1,130 @@
+.page {
+  min-height: 100svh;
+  padding: 0 0 40px;
+  background: #f6f3ec;
+  color: #2a1a14;
+  font-family: var(--brand-font-body, system-ui, sans-serif);
+}
+
+.header {
+  padding: 18px 20px 26px;
+  background: linear-gradient(135deg, #8e0b16, #c1121f 60%, #d81b24);
+  color: #fff;
+  text-align: center;
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: #ffe2a8;
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.logo {
+  display: flex;
+  width: fit-content;
+  margin: 10px auto 14px;
+  padding: 12px 20px;
+  border-radius: 18px;
+  background: #fffdf8;
+  box-shadow: 0 0 0 2px rgb(240 200 120 / 55%);
+}
+
+.logo[data-dark] {
+  background: #17323f;
+}
+
+.logo img {
+  display: block;
+  max-width: 220px;
+  object-fit: contain;
+}
+
+.header h1 {
+  margin: 0;
+  font: 700 30px/1.15 var(--brand-font-display, Georgia, serif);
+  color: #ffe2a8;
+}
+
+.lead {
+  margin: 6px 0 0;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.body {
+  width: min(100%, 720px);
+  margin: 0 auto;
+  padding: 8px 20px 0;
+}
+
+.body section {
+  padding: 18px 0;
+  border-bottom: 1px solid #e4dccd;
+}
+
+.body h2 {
+  margin: 0 0 8px;
+  font: 700 19px/1.25 var(--brand-font-display, Georgia, serif);
+  color: #8e0b16;
+}
+
+.body p,
+.body li {
+  margin: 0 0 8px;
+  font-size: 16px;
+  line-height: 1.55;
+}
+
+.body ol {
+  margin: 0 0 8px;
+  padding-left: 22px;
+}
+
+.merchants {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  columns: 2;
+  column-gap: 18px;
+}
+
+.merchants li {
+  break-inside: avoid;
+  padding: 5px 0;
+  font-size: 15px;
+}
+
+.footer {
+  width: min(100%, 720px);
+  margin: 22px auto 0;
+  padding: 0 20px;
+}
+
+.cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;
+  border-radius: 14px;
+  background: #b3121f;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.back:focus-visible,
+.cta:focus-visible {
+  outline: 3px solid #e8b84a;
+  outline-offset: 3px;
+}
+
+@media (min-width: 640px) {
+  .merchants {
+    columns: 3;
+  }
+}

@@ -1,6 +1,6 @@
 import { getClientIp } from '@/lib/client-ip';
 import { NextRequest, NextResponse } from 'next/server';
-import QRCode from 'qrcode';
+import { redeemQrDataUrl } from '@/lib/qr';
 import { z } from 'zod';
 import { prisma } from '@/lib/db';
 import { apiError, serviceUnavailable } from '@/lib/http';
@@ -53,7 +53,7 @@ export async function GET(request: NextRequest) {
         expiresAt: row.expiresAt.toISOString(),
         redeemedAt: row.redeemedAt?.toISOString() ?? null,
         code,
-        qr: code ? await QRCode.toDataURL(code, { width: 240, margin: 2, errorCorrectionLevel: 'M' }) : undefined,
+        qr: code ? await redeemQrDataUrl(code) : undefined,
       };
     }));
     return NextResponse.json({ coupons }, { headers });

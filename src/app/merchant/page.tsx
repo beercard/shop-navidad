@@ -406,8 +406,15 @@ export default function MerchantPage() {
         <div className={styles.verdict} data-tone="valid" role="status">
           <p className={styles.verdictAction}><span className={styles.verdictIcon}><CheckIcon /></span>Válido</p>
           <h1 id="result-title" ref={headingRef} tabIndex={-1} className={styles.verdictTitle}><span className={styles.verdictLabel}>Entregá: </span>{flow.preview.prize.name}</h1>
-          {flow.preview.participant?.firstName && <p className={styles.verdictFor}>Para {flow.preview.participant.firstName}</p>}
+          {(flow.preview.participant?.fullName || flow.preview.participant?.firstName) && <p className={styles.verdictFor}>Para {flow.preview.participant.fullName || flow.preview.participant.firstName}</p>}
         </div>
+        {flow.preview.participant?.dni && (
+          <div className={styles.idCheck} role="note">
+            <span>Pedí el DNI y comparalo</span>
+            <strong>DNI {Number(flow.preview.participant.dni).toLocaleString('es-AR')}</strong>
+            <small>Si no coincide con el documento, no entregues el premio.</small>
+          </div>
+        )}
         <div className={styles.detail}>
           {flow.preview.prize.description && <p>{flow.preview.prize.description}</p>}
           <p className={styles.detailMeta}>Cupón <span className={styles.mono}>{flow.preview.maskedCode}</span>. Vence {whenText(flow.preview.expiresAt)}.</p>

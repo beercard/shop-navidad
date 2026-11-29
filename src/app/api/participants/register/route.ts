@@ -20,6 +20,7 @@ const registerSchema = z.object({
   consent: z.boolean().default(false),
   adult: z.boolean().default(false),
   consentVersion: z.string().trim().min(1).max(40).optional(),
+  recover: z.boolean().default(false),
 });
 
 const STATUS_CODES = {
@@ -27,6 +28,7 @@ const STATUS_CODES = {
   identity_conflict: 409,
   rate_limited: 429,
   campaign_not_found: 400,
+  not_registered: 404,
 } as const;
 
 export async function POST(request: NextRequest) {
@@ -73,6 +75,7 @@ export async function POST(request: NextRequest) {
       adult: parsed.data.adult,
       consentVersion: parsed.data.consentVersion,
       clientIp,
+      recoverOnly: parsed.data.recover,
     });
 
     if (!result.success) {
