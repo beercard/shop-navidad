@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Toque Navideño · Resumen para la administración</title>
+<style>
+  @page { size: A4; margin: 13mm 14mm; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 10.5pt/1.45 "Segoe UI", Arial, sans-serif; color: #2a1c1c; }
+  .cover { padding: 26px 26px 22px; border-radius: 14px; color: #fff; background: linear-gradient(150deg, #8e0b16, #c1121f 55%, #d81b24); }
+  .cover h1 { margin: 0; font-size: 28pt; line-height: 1.05; }
+  .cover h1 em { font-family: Georgia, serif; color: #ecd3a2; }
+  .cover p { margin: 8px 0 0; font-size: 11.5pt; }
+  h2 { margin: 18px 0 6px; font-size: 14pt; color: #8e0b16; }
+  h3 { margin: 12px 0 4px; font-size: 11.5pt; }
+  p { margin: 0 0 6px; }
+  ul, ol { margin: 0 0 6px; padding-left: 18px; }
+  li { margin-bottom: 3px; }
+  .page { page-break-before: always; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 22px; }
+  .box { padding: 10px 12px; border-radius: 10px; background: #f6f3ec; border: 1px solid #e6dcc8; }
+  .warn { background: #fff4e5; border-color: #f0c98b; }
+  .phones { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 8px 0 4px; }
+  figure { margin: 0; }
+  .phones img { width: 100%; height: 318px; object-fit: cover; object-position: top; border-radius: 12px; border: 1px solid #d9cfc0; display: block; }
+  .phones, .desk figure, .desk img, .box { page-break-inside: avoid; }
+  .desk img { width: 100%; max-height: 300px; object-fit: cover; object-position: top; border-radius: 8px; border: 1px solid #d9cfc0; display: block; margin: 6px 0 2px; }
+  figcaption { margin-top: 4px; font-size: 8.5pt; color: #6b5a5a; text-align: center; }
+  table { width: 100%; border-collapse: collapse; font-size: 9.5pt; margin: 4px 0 8px; }
+  th, td { padding: 5px 7px; border-bottom: 1px solid #e6dcc8; text-align: left; vertical-align: top; }
+  th { color: #8e0b16; }
+  code { font: 9.5pt Consolas, monospace; background: #f1ebe0; padding: 1px 4px; border-radius: 4px; }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 12px 0 4px; }
+  .kpis div { padding: 10px; border-radius: 10px; background: #f6f3ec; border: 1px solid #e6dcc8; }
+  .kpis b { display: block; font-size: 17pt; color: #8e0b16; line-height: 1.1; }
+  .kpis span { font-size: 8.5pt; color: #6b5a5a; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <h1>Llegó el Toque <em>Navideño</em></h1>
+  <p>Resumen de la plataforma para la administración · Centenario, UniPlaza y Sarmiento Shopping</p>
+  <p>Del 1 al 24 de diciembre de 2026 · <b>shop-navidad.vercel.app</b></p>
+</div>
+
+<div class="kpis">
+  <div><b>3</b><span>shoppings, cada uno con su marca</span></div>
+  <div><b>30</b><span>esferas con QR y NFC (10 por shopping)</span></div>
+  <div><b>56</b><span>marcas adheridas cargadas (42 + 14)</span></div>
+  <div><b>60</b><span>cuentas de acceso creadas</span></div>
+</div>
+
+<h2>Qué es</h2>
+<p>Una página web por shopping (no hay que instalar nada) que convierte los carteles de la campaña en un juego: la persona encuentra una <b>esfera con un deseo</b> —Paz, Amor, Salud, Felicidad o Éxitos—, la escanea con el celular, hace su <b>toque</b> y gana un premio de un local adherido, que retira mostrando un código QR.</p>
+
+<div class="cols">
+<div>
+<h2>Cómo participa el cliente</h2>
+<ol>
+  <li><b>Escanea el QR</b> de la esfera o <b>acerca el celular</b> (NFC). No hay códigos para escribir.</li>
+  <li>La primera vez completa <b>nombre, apellido, DNI y celular</b> y confirma que es mayor de 18 años.</li>
+  <li>Toca <b>«Hacer mi toque»</b>: una animación navideña revela el premio.</li>
+  <li>Muestra el <b>QR del premio</b> en el local y lo retira.</li>
+</ol>
+<p>En las siguientes esferas no vuelve a cargar datos. Si cambia de celular, ingresa el mismo DNI y celular y recupera todo.</p>
+</div>
+<div>
+<h2>Reglas del juego</h2>
+<ul>
+  <li><b>Siempre gana</b> mientras quede cupo del día: el premio es al azar entre los disponibles.</li>
+  <li><b>No repite premio</b> mientras queden premios distintos.</li>
+  <li><b>Un toque por esfera y por persona</b>: máximo 10 premios por shopping.</li>
+  <li><b>Un DNI, una persona</b>: cambiar de celular no da más chances.</li>
+  <li>Los premios ganados <b>valen hasta el 24/12</b>.</li>
+  <li>Solo <b>mayores de 18 años</b>.</li>
+</ul>
+</div>
+</div>
+
+<div class="phones">
+  <figure><img src="img/cartel.jpg" alt=""><figcaption>1. La esfera, al escanear</figcaption></figure>
+  <figure><img src="img/registro.jpg" alt=""><figcaption>2. Registro, una sola vez</figcaption></figure>
+  <figure><img src="img/premio.jpg" alt=""><figcaption>3. Premio con su QR</figcaption></figure>
+</div>
+
+<div class="page"></div>
+<h2>El stock dura hasta el 24 de diciembre</h2>
+<p>Cada premio tiene un <b>stock total</b>. El sistema lo reparte solo entre los días que faltan: si quedan 100 entradas y 20 días, entrega hasta 5 por día. Si la administración prefiere fijar el número (por ejemplo, 3 entradas de cine por día), carga un <b>tope por día</b> y manda ese valor.</p>
+<p class="box warn"><b>Para tener en cuenta:</b> «siempre gana» depende del stock cargado. Cuando se termina el cupo del día de todos los premios, los toques siguientes quedan registrados pero sin premio hasta el día siguiente. El tablero avisa si un premio se va a agotar antes del 24.</p>
+
+<h2>La página de cada shopping</h2>
+<p>Cuatro secciones, con el logo y los colores de cada shopping y el diseño rojo y dorado de la campaña:</p>
+<table>
+  <tr><th>Inicio</th><td>Portada de la campaña y los toques navideños que lleva la persona.</td></tr>
+  <tr><th>Esferas</th><td>Las 10 esferas con su deseo: cuáles ya tocó y cuáles le faltan encontrar.</td></tr>
+  <tr><th>Premios</th><td>Lista de premios que se pueden ganar y en qué locales se retiran.</td></tr>
+  <tr><th>Mis premios</th><td>Los premios ganados, cada uno con su QR para mostrar en el local.</td></tr>
+</table>
+<div class="phones">
+  <figure><img src="img/inicio.jpg" alt=""><figcaption>Inicio</figcaption></figure>
+  <figure><img src="img/esferas.jpg" alt=""><figcaption>Esferas con deseos</figcaption></figure>
+  <figure><img src="img/premios.jpg" alt=""><figcaption>Premios para ganar</figcaption></figure>
+</div>
+<p>Si alguien escribe mal la dirección (<code>/centenari</code>, <code>/unipla</code>, <code>/Sarmiento</code>) el sistema lo lleva al shopping correcto en lugar de mostrar un error.</p>
+
+<div class="page"></div>
+<h2>Portal de los locales</h2>
+<p>Cada local adherido tiene su usuario y clave y entra a <code>/merchant</code> desde el celular o la PC del mostrador. La pantalla tiene una sola tarea: <b>validar el premio</b>.</p>
+<ul>
+  <li>Escanea el QR del cliente o escribe el código.</li>
+  <li><b>Verde «Válido»</b>: dice qué entregar y a quién; el empleado confirma la entrega.</li>
+  <li><b>Rojo «No entregar»</b>: ya fue canjeado (con día, hora y local) o está vencido. <b>Ámbar</b>: es de otro local o de otro shopping.</li>
+  <li>Cada código sirve una sola vez. El local ve sus entregas del día y su historial.</li>
+</ul>
+<div class="phones">
+  <figure><img src="img/local-inicio.jpg" alt=""><figcaption>Validar premio</figcaption></figure>
+  <figure><img src="img/local-valido.jpg" alt=""><figcaption>Válido: entregar</figcaption></figure>
+  <figure><img src="img/local-no.jpg" alt=""><figcaption>Ya entregado: no entregar</figcaption></figure>
+</div>
+
+<div class="page"></div>
+<h2>Panel de administración</h2>
+<p>Se entra por <code>/admin</code>. Hay una cuenta general (ve los tres shoppings) y una por shopping. El menú lateral está pensado para uso diario, sin términos técnicos:</p>
+<table>
+  <tr><th>Escritorio</th><td>Estadísticas de la campaña en tiempo real.</td></tr>
+  <tr><th>Premios</th><td>Agregar un premio en un minuto: nombre, stock, tope por día opcional y locales donde se retira. Stock y tope se editan en la misma tabla.</td></tr>
+  <tr><th>Esferas y ubicaciones</th><td>Los 10 carteles con su deseo; se anota dónde está colgado cada uno y se puede pausar.</td></tr>
+  <tr><th>Comercios</th><td>Marcas adheridas, con buscador, y sus cuentas de acceso.</td></tr>
+  <tr><th>Participantes · Canjes</th><td>Quiénes participan y qué premios se retiraron.</td></tr>
+  <tr><th>Campaña</th><td>Fechas, estado (activa o pausada) y reglas en lenguaje simple.</td></tr>
+</table>
+<div class="desk">
+  <img src="img/admin-escritorio.jpg" alt=""><figcaption>Escritorio: participantes, toques, premios entregados y embudo (datos de prueba)</figcaption>
+  <img src="img/admin-premio.jpg" alt=""><figcaption>Agregar un premio</figcaption>
+</div>
+
+<div class="page"></div>
+<h2>Estadísticas disponibles</h2>
+<div class="cols">
+<div>
+<ul>
+  <li><b>Embudo de participación:</b> cuántos visitaron una esfera, cuántos se registraron, cuántos hicieron un toque y cuántos completaron las 10, con el abandono en cada paso.</li>
+  <li><b>Puntos estratégicos:</b> ranking de esferas por visitas y toques, separado por QR y NFC, con su ubicación.</li>
+  <li><b>Premios:</b> stock, entregados, canjeados, entregados hoy contra el cupo, y proyección de si alcanza hasta el 24.</li>
+</ul>
+</div>
+<div>
+<ul>
+  <li><b>Día por día:</b> visitas, toques, participantes nuevos, premios entregados y canjeados.</li>
+  <li><b>Cuántas esferas completa cada persona</b> (de 1 a 10).</li>
+  <li><b>Canjes por local.</b></li>
+  <li>Descarga en planilla (CSV) de esferas y premios.</li>
+</ul>
+</div>
+</div>
+<div class="desk">
+  <img src="img/admin-esferas.jpg" alt=""><figcaption>Esferas y ubicaciones</figcaption>
+</div>
+
+<h2>Antes del 1 de diciembre</h2>
+<div class="box warn">
+<ol>
+  <li><b>Cargar los premios</b> de cada shopping con su stock (y tope por día si corresponde). Sin premios cargados, los toques no entregan nada.</li>
+  <li><b>Anotar la ubicación</b> de cada esfera al colgarla (Esferas y ubicaciones).</li>
+  <li><b>Sarmiento:</b> enviar la lista de marcas adheridas para cargarlas y crear sus cuentas.</li>
+  <li><b>Entregar a cada local</b> su usuario y clave (documento de credenciales aparte, confidencial).</li>
+  <li><b>Publicar las bases y condiciones</b> en el sitio de cada shopping y revisar el texto legal del formulario.</li>
+  <li><b>Probar en celulares reales</b> un toque completo y un canje en un local.</li>
+</ol>
+</div>
+
+</body>
+</html>
