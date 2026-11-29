@@ -110,3 +110,13 @@ Las decisiones, fuentes oficiales consultadas, limitaciones de assets y recursos
 - `npm test` — pruebas Playwright para los 10 anchos requeridos.
 - `npm run build` — build de producción.
 - `npm run start` — servidor de producción.
+
+## Campaña Toque Navideño (1 al 24 de diciembre de 2026)
+
+Tres shoppings (`centenario`, `uniplaza`, `sarmiento`) con diez carteles cada uno. Cada cartel lleva un QR y un NFC que abren `/<shopping>/<id>?c=qr|nfc`; los identificadores están en `scripts/data/toque-navideno.mjs` y `src/lib/toques.ts`.
+
+- `node scripts/setup-toque-navideno.mjs` crea, sin pisar cambios hechos desde el panel, los shoppings, la campaña de cada uno, los 30 carteles, las marcas adheridas y las cuentas de acceso. Corre solo en cada despliegue de Vercel (`vercel-build`).
+- Las cuentas se crean únicamente si existe `ACCOUNTS_PASSWORD_SEED` (24 caracteres o más). Cada clave se deriva de esa semilla, así que la misma semilla da las mismas claves en cada base. `--credenciales <archivo>` escribe la lista en un archivo local; guardalo en `privado/`, que está ignorado por git.
+- `--abrir-ya` (solo fuera de producción) adelanta el inicio y pausa las campañas demo para probar antes del 1 de diciembre.
+- Reglas: registro obligatorio con nombre, apellido, DNI y celular (mayores de 18); un toque por esfera y por persona; se puede ganar en cada esfera; cada premio tiene stock, tope por persona y tope por día (`dailyLimit`, día de Argentina).
+- Los premios se cargan desde `/admin` → Premios. Sin premios cargados los toques se registran pero no entregan nada.

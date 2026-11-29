@@ -17,8 +17,10 @@ function argentinaDayStart(now: Date) {
 function parseFilterDate(value: string | null, end = false) {
   if (!value) return undefined;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-  const date = new Date(`${value}T00:00:00.000Z`);
-  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) return null;
+  const utc = new Date(`${value}T00:00:00.000Z`);
+  if (Number.isNaN(utc.getTime()) || utc.toISOString().slice(0, 10) !== value) return null;
+  // El día del filtro es el día calendario de Argentina (UTC-3, sin horario de verano), igual que `todayCount`.
+  const date = new Date(`${value}T00:00:00.000-03:00`);
   if (end) date.setUTCDate(date.getUTCDate() + 1);
   return date;
 }
@@ -40,11 +42,12 @@ export async function GET(request: NextRequest) {
     if (from === null || through === null || (from && through && from >= through)) return NextResponse.json({ error: 'Revisá el período seleccionado.' }, { status: 400 });
     const where = { redeemedMerchantId: scope.merchant.id, shoppingId: scope.merchant.shoppingId, status: 'REDEEMED' as const, ...(from || through ? { redeemedAt: { ...(from ? { gte: from } : {}), ...(through ? { lt: through } : {}) } } : {}) };
     const todayStart = argentinaDayStart(new Date());
-    const [rows, todayCount] = await Promise.all([
+    const [rows, todayCount, periodCount] = await Promise.all([
       prisma.redeemCode.findMany({ where, select: { id: true, codeEncrypted: true, redeemedAt: true, prize: { select: { name: true } }, campaign: { select: { name: true } }, redeemedBy: { select: { name: true } } }, orderBy: { redeemedAt: 'desc' }, take }),
       prisma.redeemCode.count({ where: { redeemedMerchantId: scope.merchant.id, shoppingId: scope.merchant.shoppingId, status: 'REDEEMED', redeemedAt: { gte: todayStart } } }),
+      prisma.redeemCode.count({ where }),
     ]);
     const redemptions = rows.map(({ codeEncrypted, ...row }) => ({ ...row, maskedCode: `••••-${decryptCode(codeEncrypted).slice(-4)}` }));
-    return NextResponse.json({ merchant: { id: scope.merchant.id, name: scope.merchant.name, shoppingName: scope.merchant.shopping.name }, todayCount, redemptions }, { headers: { 'Cache-Control': 'private, no-store' } });
+    return NextResponse.json({ merchant: { id: scope.merchant.id, name: scope.merchant.name, shoppingName: scope.merchant.shopping.name }, todayCount, periodCount, redemptions }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) { return apiError(error); }
 }

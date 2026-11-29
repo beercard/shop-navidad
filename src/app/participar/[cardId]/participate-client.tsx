@@ -1,22 +1,35 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { brandCssVariables, getShoppingBrand, type ShoppingBrandId } from '@/lib/brand';
-import '../participate.css';
+import { Playfair_Display } from 'next/font/google';
+import { brandCssVariables, getShoppingBrand, SHOPPING_IDS, type ShoppingBrandId } from '@/lib/brand';
+import { formatMerchants } from '@/lib/merchant-list';
+import { toqueNumber, wishForCard, type Wish } from '@/lib/toques';
+import { ParticipantRegistration } from '../../participant-registration';
+import styles from '../participate.module.css';
+
+// La palabra dorada del afiche va en cursiva real; el layout solo carga Playfair en redonda.
+const playfairItalic = Playfair_Display({ subsets: ['latin'], style: ['italic'], weight: ['600'], display: 'swap', variable: '--font-playfair-italic' });
+
+export type ToqueChannel = 'qr' | 'nfc';
 
 type PublicPayload = {
   shopping?: { slug: ShoppingBrandId; name: string; brandSettings?: Record<string, unknown> };
-  campaign?: { id: string; name: string; startsAt: string; endsAt: string } | null;
-  cards?: Array<{ publicId: string; location?: string | null; kind?: string }>;
-  prizes?: Array<{ remainingStock: number }>;
+  campaign?: { id: string; name: string; startsAt: string; endsAt: string; rulesUrl?: string | null } | null;
+  prizes?: Array<{ id?: string; name?: string; remainingStock: number; merchants?: string[] }>;
+  cardCount?: number;
+  collectionProgress?: { count: number; cardIds: string[] };
+  participant?: { id: string; registered?: boolean } | null;
+  registered?: boolean;
+  firstName?: string | null;
 };
 
 type PlayResult = {
   status: 'won' | 'no_prize';
-  prize?: { name: string; description?: string | null };
+  prize?: { id?: string; name: string; description?: string | null };
   redeemCode?: string;
   redeemQr?: string;
   expiresAt?: string;
@@ -24,6 +37,7 @@ type PlayResult = {
   duplicateRejected?: boolean;
   instantPrizeLimitReached?: boolean;
   priorInstantPrize?: { id: string; name: string } | null;
+  collectionProgress?: { count: number; cardIds: string[] };
   completionReward?: {
     enabled: boolean;
     unlocked: boolean;
@@ -43,78 +57,169 @@ type PlayResult = {
   raffleEntryAdded?: boolean;
 };
 
-const shoppingIds: ShoppingBrandId[] = ['centenario', 'uniplaza'];
+/** Por qué no se puede jugar esta esfera. */
+type Blocked = 'not_found' | 'not_started' | 'ended' | 'inactive' | 'offline' | 'already';
+type View = 'ready' | 'won' | 'no_prize' | Blocked;
 
-const iconProps = { width: 24, height: 24, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true, focusable: false } as const;
-const GiftIcon = () => <svg {...iconProps}><path d="M20 12v8H4v-8M2 7h20v5H2zM12 22V7M12 7H7.5a2.5 2.5 0 1 1 0-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 1 0 0-5C13 2 12 7 12 7z" /></svg>;
-const StarIcon = () => <svg {...iconProps}><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9L12 3Z" /></svg>;
+// Calendario oficial de la campaña (hora de Argentina). Solo se usa para explicar por qué un cartel impreso
+// todavía no responde: la API pública no distingue "no empezó" de "terminó".
+const CAMPAIGN_START = Date.parse('2026-12-01T00:00:00-03:00');
+const CAMPAIGN_END = Date.parse('2026-12-25T00:00:00-03:00');
+
+// Logos entregados en blanco sobre transparente: van directo sobre el rojo, sin placa blanca.
+const WHITE_LOGOS: ReadonlySet<ShoppingBrandId> = new Set(['uniplaza']);
+
+const WISH_LABEL: Record<Wish, string> = {
+  Paz: 'Esfera de la Paz',
+  Amor: 'Esfera del Amor',
+  Salud: 'Esfera de la Salud',
+  Felicidad: 'Esfera de la Felicidad',
+  Éxitos: 'Esfera de los Éxitos',
+};
+
+const iconProps = { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true, focusable: false } as const;
 const ClockIcon = () => <svg {...iconProps}><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>;
+const StoreIcon = () => <svg {...iconProps}><path d="M4 9.5 5.5 4h13L20 9.5M4 9.5V20h16V9.5M4 9.5h16M9.5 20v-5.5h5V20" /></svg>;
 const CopyIcon = () => <svg {...iconProps}><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V6a2 2 0 0 1 2-2h9" /></svg>;
 const CheckIcon = () => <svg {...iconProps}><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>;
+const Sparkle = ({ className }: { className: string }) => (
+  <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 0c1 6.5 4.5 11 12 12-7.500 1-11 5.500-12 12-1-6.500-4.500-11-12-12 7.500-1 11-5.500 12-12Z" /></svg>
+);
 
-export default function ParticipateClient({ cardId, lockedShopping }: { cardId: string; lockedShopping?: ShoppingBrandId }) {
+function cleanPrizeName(name: string | undefined) {
+  if (!name) return '';
+  return name
+    .replace(/^DEMO\s*[—\-·:]+\s*SIN VALOR COMERCIAL\s*[—\-·:]+\s*/i, '')
+    .replace(/^DEMO\s*[—\-·:]+\s*/i, '')
+    .trim() || name;
+}
+
+const TITLES: Record<View, [string, string]> = {
+  ready: ['Toque', 'navideño'],
+  won: ['¡Ganaste', 'un premio!'],
+  no_prize: ['Esta vez', 'no hubo premio'],
+  already: ['Ya hiciste', 'tu toque acá'],
+  not_started: ['Falta', 'muy poco'],
+  ended: ['El toque navideño', 'ya terminó'],
+  not_found: ['No encontramos', 'esta esfera'],
+  inactive: ['Esta esfera', 'está en pausa'],
+  offline: ['No pudimos', 'conectar'],
+};
+
+const LEADS: Record<View, string> = {
+  ready: 'Encontrá las esferas con deseos para el mundo, hacé tu toque y llevate un premio para vos.',
+  won: 'Mostrá este premio en el local para canjearlo.',
+  no_prize: 'Tu toque navideño quedó registrado.',
+  already: 'Cada esfera se juega una sola vez. Tus premios siguen guardados.',
+  not_started: 'El toque navideño empieza el 1 de diciembre. Volvé a tocar esta esfera ese día.',
+  ended: 'La campaña cerró el 24 de diciembre. Si te quedó un premio, revisá hasta cuándo podés canjearlo.',
+  not_found: 'Revisá que el enlace esté completo o volvé a acercar el celular a la esfera.',
+  inactive: 'Por ahora no se puede jugar acá. Probá con otra esfera del shopping.',
+  offline: 'Revisá tu conexión e intentá de nuevo. Todavía no se registró ningún toque.',
+};
+
+export default function ParticipateClient({ cardId, lockedShopping, channel }: { cardId: string; lockedShopping?: ShoppingBrandId; channel?: ToqueChannel }) {
   const [shopping, setShopping] = useState<ShoppingBrandId>(lockedShopping ?? 'centenario');
   const [payload, setPayload] = useState<PublicPayload | null>(null);
   const [loading, setLoading] = useState(true);
+  const [blocked, setBlocked] = useState<Blocked | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
   const [result, setResult] = useState<PlayResult | null>(null);
+  const [registered, setRegistered] = useState(false);
+  const [firstName, setFirstName] = useState<string | null>(null);
+  const [showRegistration, setShowRegistration] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [logoFailed, setLogoFailed] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  // Una sola clave por visita: si la red falla y la persona reintenta, el servidor no duplica el toque.
+  const idempotencyKey = useRef<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
     async function findCard() {
       setLoading(true);
       setError('');
+      setBlocked(null);
       setPayload(null);
       let temporarilyUnavailable = false;
-      for (const shoppingSlug of lockedShopping ? [lockedShopping] : shoppingIds) {
+      for (const shoppingSlug of lockedShopping ? [lockedShopping] : SHOPPING_IDS) {
         try {
           const query = new URLSearchParams({ cardId });
+          // El canal (QR o NFC) viaja solo en esta lectura, para medición; el POST de jugada no acepta campos extra.
+          if (channel) query.set('c', channel);
           const response = await fetch(`/api/campaigns/${shoppingSlug}/public?${query}`, { cache: 'no-store', signal: controller.signal });
-          const data = await response.json();
-          if (response.status >= 500) temporarilyUnavailable = true;
+          const data = await response.json().catch(() => null);
+          if (response.status >= 500 || !data) { temporarilyUnavailable = true; continue; }
+          // Con cardId, la API solo responde 200 si la esfera está activa en una campaña vigente de ese shopping.
           if (!response.ok) continue;
-          if (data.cards?.some((card: { publicId: string }) => card.publicId === cardId)) {
-            setShopping(shoppingSlug);
-            setPayload(data);
-            return;
-          }
+          setShopping(shoppingSlug);
+          setPayload(data);
+          setRegistered(Boolean(data.registered ?? data.participant?.registered ?? false));
+          setFirstName(typeof data.firstName === 'string' && data.firstName.trim() ? data.firstName.trim() : null);
+          if (data.collectionProgress?.cardIds?.includes(cardId)) setBlocked('already');
+          return;
         } catch (reason) {
           if (reason instanceof Error && reason.name === 'AbortError') return;
           temporarilyUnavailable = true;
         }
       }
-      if (!controller.signal.aborted) setError(temporarilyUnavailable ? 'No podemos verificar la tarjeta ahora. Revisá tu conexión e intentá de nuevo.' : 'No encontramos esta tarjeta activa. Revisá el enlace o consultá al equipo del shopping.');
+      if (controller.signal.aborted) return;
+      if (temporarilyUnavailable) { setBlocked('offline'); return; }
+      const isPoster = (lockedShopping ? [lockedShopping] : SHOPPING_IDS).some((id) => toqueNumber(id, cardId) !== null);
+      const now = Date.now();
+      setBlocked(isPoster && now < CAMPAIGN_START ? 'not_started' : isPoster && now >= CAMPAIGN_END ? 'ended' : 'not_found');
     }
     findCard().finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [cardId, reloadKey, lockedShopping]);
+  }, [cardId, reloadKey, lockedShopping, channel]);
 
-  // Al aparecer el resultado, el foco pasa al título para que lectores de pantalla lo anuncien.
-  useEffect(() => { if (result) headingRef.current?.focus(); }, [result]);
+  // Al cambiar de pantalla (resultado o aviso), el foco pasa al título para que los lectores de pantalla lo anuncien.
+  useEffect(() => { if (result || (blocked && blocked !== 'already')) headingRef.current?.focus(); }, [result, blocked]);
 
-  async function participate() {
-    if (submitting || !payload?.campaign) return;
+  const play = useCallback(async () => {
+    if (!payload?.campaign) return;
     setSubmitting(true);
     setError('');
     try {
+      idempotencyKey.current ??= crypto.randomUUID();
       const response = await fetch('/api/participations', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ shoppingSlug: shopping, cardId, idempotencyKey: crypto.randomUUID() }),
+        body: JSON.stringify({ shoppingSlug: shopping, cardId, idempotencyKey: idempotencyKey.current }),
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'No pudimos registrar tu participación.');
-      if (data.status !== 'won' && data.status !== 'no_prize') throw new Error('No pudimos confirmar el resultado.');
-      setResult(data);
-    } catch (reason) {
-      setError(reason instanceof Error && reason.name === 'Error' ? reason.message : 'No pudimos conectar con la campaña. Revisá tu conexión e intentá de nuevo.');
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const detail = typeof data.error === 'string' ? data.error : '';
+        switch (data.code) {
+          case 'REGISTRATION_REQUIRED': setRegistered(false); setShowRegistration(true); return;
+          case 'ALREADY_PARTICIPATED': setBlocked('already'); return;
+          case 'CAMPAIGN_CLOSED': setBlocked(/todav[ií]a no/i.test(detail) ? 'not_started' : /finaliz/i.test(detail) ? 'ended' : 'inactive'); return;
+          case 'CARD_NOT_FOUND':
+          case 'CAMPAIGN_NOT_FOUND': setBlocked('not_found'); return;
+          case 'CARD_INACTIVE': setBlocked('inactive'); return;
+          case 'RETRY_TRANSACTION': setError('Hay muchas personas jugando a la vez. Tocá de nuevo en unos segundos.'); return;
+          default:
+            setError(response.status >= 500 ? 'No pudimos registrar tu toque. Tocá de nuevo en unos segundos.' : detail || 'No pudimos registrar tu toque.');
+            return;
+        }
+      }
+      if (data.status !== 'won' && data.status !== 'no_prize') { setError('No pudimos confirmar el resultado. Tocá de nuevo.'); return; }
+      setRegistered(true);
+      setBlocked(null);
+      setResult(data as PlayResult);
+    } catch {
+      setError('No pudimos conectar. Revisá tu conexión y tocá de nuevo: tu toque no se pierde.');
     } finally {
       setSubmitting(false);
     }
+  }, [cardId, payload, shopping]);
+
+  function startPlay() {
+    if (submitting || loading || !payload?.campaign) return;
+    if (!registered) { setShowRegistration(true); return; }
+    void play();
   }
 
   async function copyCode() {
@@ -129,70 +234,156 @@ export default function ParticipateClient({ cardId, lockedShopping }: { cardId: 
   }
 
   const brand = getShoppingBrand(shopping);
-  const shoppingName = payload?.shopping?.name ?? brand.name;
-  const rawLocation = payload?.cards?.find((card) => card.publicId === cardId)?.location;
-  const cardLocation = rawLocation
-    ? rawLocation.replace(/^Punto demo\s+(\d+)$/i, 'Posta $1 · Recorrido del Shopping')
-    : undefined;
   const won = result?.status === 'won';
-  const cleanPrizeTitle = result?.prize?.name
-    ? result.prize.name
-        .replace(/^DEMO\s*[—\-·:]+\s*SIN VALOR COMERCIAL\s*[—\-·:]+\s*/i, '')
-        .replace(/^DEMO\s*[—\-·:]+\s*/i, '')
-        .trim()
-    : '';
+  const replay = Boolean(result?.alreadyParticipated);
+  const view: View = result ? (won ? 'won' : 'no_prize') : blocked ?? 'ready';
+  const cardKnown = Boolean(payload?.campaign) || view === 'not_started' || view === 'ended' || (loading && Boolean(lockedShopping));
+  const wish = cardKnown ? wishForCard(shopping, cardId) : null;
+  const prizeName = cleanPrizeName(result?.prize?.name);
+  const merchants = won
+    ? formatMerchants(payload?.prizes?.find((prize) => (result?.prize?.id && prize.id === result.prize.id) || prize.name === result?.prize?.name)?.merchants, 4)
+    : null;
+  const foundCount = result?.collectionProgress?.count ?? payload?.collectionProgress?.count;
+  const remaining = typeof payload?.cardCount === 'number' && typeof foundCount === 'number' ? Math.max(payload.cardCount - foundCount, 0) : null;
+  const keepLooking = remaining === null
+    ? 'Seguí buscando esferas por el shopping.'
+    : remaining === 0
+      ? 'Ya encontraste todas las esferas.'
+      : `Seguí buscando esferas: te ${remaining === 1 ? 'queda 1' : `quedan ${remaining}`} por encontrar.`;
+
+  const [titlePlain, titleGold] = replay ? (won ? ['Acá ya', 'ganaste'] : TITLES.already) : TITLES[view];
+  const lead = replay
+    ? won ? 'Cada esfera se juega una sola vez. Este es el premio que te tocó.' : 'Cada esfera se juega una sola vez, y en esta no hubo premio.'
+    : LEADS[view];
+  const busy = loading || submitting;
+  const homeLabel = view === 'not_found' || view === 'inactive' || view === 'not_started' ? `Ir a ${brand.shortName}` : 'Ver mis premios';
+
   return (
-    <main className="site-shell participate-shell" data-shopping={shopping} style={brandCssVariables(brand, payload?.shopping?.brandSettings) as CSSProperties}>
-      <header className="participate-header"><Link className="brand" href={`/${shopping}`}><span className="brand-mark" aria-hidden="true">✳</span><span>NAVIDAD<span className="brand-light">MÁGICA</span><small className="brand-shopping-name">{brand.name}</small></span></Link><span>{shoppingName}</span></header>
-      <section className="participate-card" aria-live="polite">
-        <span className="participate-kicker">{shopping === 'centenario' ? 'Temporada Festiva' : 'Paseo Urbano · Club'} · {shoppingName}</span>
-        <div className="participate-icon" aria-hidden="true">{won ? <GiftIcon /> : <StarIcon />}</div>
-        <h1 ref={headingRef} tabIndex={-1}>{result ? won ? '¡Encontraste tu premio!' : 'Participación registrada' : 'Encontraste una tarjeta'}</h1>
-        <p className="participate-description">{result ? won ? 'Tu beneficio instantáneo quedó validado y listo para canjear en los locales adheridos.' : 'Registramos esta posta en tu pasaporte. Esta tarjeta no tenía premio directo asignado.' : 'Activá esta posta oficial del shopping para sumar un sello a tu colección y participar por beneficios instantáneos.'}</p>
-        <div className="participate-card-id"><span>POSTA OFICIAL ESCANEADA</span><strong>{cardId}</strong>{cardLocation && <small>{cardLocation}</small>}</div>
-        {loading && <p className="participate-status" role="status">Verificando tarjeta y campaña…</p>}
-        {error && <p className="participate-error" role="alert">{error}</p>}
-        {error && !payload?.campaign && !loading && <button className="participate-retry" onClick={() => setReloadKey(key => key + 1)}>Reintentar verificación</button>}
-        {won && <div className="pr-result pr-live">
-          <p className="pr-eyebrow">Premio confirmado</p>
-          <h2 className="pr-prize">{cleanPrizeTitle || result?.prize?.name}</h2>
-          {result?.prize?.description && <p className="pr-desc">{result.prize.description}</p>}
-          {result?.redeemCode && <div className="pr-voucher">
-            <p className="pr-how">Mostrá este QR en el comercio. Si no se puede escanear, dictá el código.</p>
-            {result.redeemQr && <Image unoptimized src={result.redeemQr} width={240} height={240} alt={`Código QR de canje para ${result.prize?.name ?? 'tu premio'}`} />}
-            <code className="pr-code" aria-label={`Código de canje ${result.redeemCode}`}>{result.redeemCode}</code>
-            <button type="button" className="pr-copy" onClick={copyCode}>{copied ? <CheckIcon /> : <CopyIcon />}{copied ? 'Código copiado' : 'Copiar código'}</button>
-            <span className="sr-only" role="status">{copied ? 'Código copiado al portapapeles' : ''}</span>
-          </div>}
-          {result?.expiresAt && <p className="pr-expiry"><ClockIcon />Válido hasta {new Date(result.expiresAt).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })}</p>}
-          <p className="pr-demo">Tu cupón también quedó guardado en Mis cupones. Podés jugar otros códigos sin haber canjeado este.</p>
-        </div>}
-        {result?.alreadyParticipated && <p className="pr-noprize pr-live">Esta posta ya había sido utilizada en tu recorrido · No genera nuevas jugadas ni participaciones duplicadas.</p>}
-        {result && !won && result.instantPrizeLimitReached && <p className="pr-noprize pr-live">Ya ganaste tu premio instantáneo máximo en esta campaña ({result.priorInstantPrize?.name}). ¡Esta posta sumó +1 participación para el Sorteo Final!</p>}
-        {result && !won && !result.instantPrizeLimitReached && <p className="pr-noprize pr-live">Podés seguir buscando otras tarjetas del recorrido para completar tu colección y sumar chances al Sorteo Final.</p>}
-        {result && typeof result.raffleEntriesCount === 'number' && <p className="pr-demo">★ Participaciones acumuladas para el Sorteo Final: <strong>{result.raffleEntriesCount}</strong></p>}
-        {result?.completionReward?.unlocked && (
-          <div className="pr-result pr-live" data-testid="completion-reward-credential">
-            <p className="pr-eyebrow">
-              {result.completionReward.justUnlocked ? '★ ¡Recorrido Completo Desbloqueado!' : '★ Recompensa de Recorrido Activa'}
-            </p>
-            <h2 className="pr-prize">
-              {result.completionReward.mode === 'EXCLUSIVE_DRAW'
-                ? 'Acceso habilitado al Sorteo Exclusivo'
-                : '+1 Participación extra en el Sorteo Final'}
-            </h2>
-            <p className="pr-desc">{result.completionReward.terms}</p>
-            {result.completionReward.referenceId && (
-              <p className="pr-demo">Ref. auditoría: <code>{result.completionReward.referenceId}</code></p>
-            )}
+    <main
+      className={`${styles.shell} ${playfairItalic.variable}`}
+      data-shopping={shopping}
+      data-view={view}
+      style={brandCssVariables(brand, payload?.shopping?.brandSettings) as CSSProperties}
+    >
+      <Sparkle className={`${styles.sparkle} ${styles.sparkleA}`} />
+      <Sparkle className={`${styles.sparkle} ${styles.sparkleB}`} />
+      <Sparkle className={`${styles.sparkle} ${styles.sparkleC}`} />
+
+      <header className={styles.top}>
+        <Link className={styles.logoPlate} data-bare={WHITE_LOGOS.has(shopping) && !logoFailed ? true : undefined} href={`/${shopping}`} aria-label={`${brand.name}, ir al inicio`}>
+          {brand.logo.src && !logoFailed
+            ? <Image src={brand.logo.src} alt="" width={168} height={48} priority onError={() => setLogoFailed(true)} />
+            : <span className={styles.wordmark}>{brand.name}</span>}
+        </Link>
+      </header>
+
+      <section className={styles.stage}>
+        <h1 ref={headingRef} tabIndex={-1} className={styles.title}>
+          <span>{titlePlain}</span>{' '}
+          <em>{titleGold}</em>
+        </h1>
+        {wish && (
+          <div className={styles.sphereWrap} data-busy={submitting || undefined}>
+            <span className={styles.ring} aria-hidden="true" />
+            <div className={styles.sphere} aria-hidden="true"><span>{wish}</span></div>
+            <p className={styles.wish}>{WISH_LABEL[wish]}</p>
           </div>
         )}
-        {!result && <button className="button button-primary participate-submit" onClick={participate} disabled={loading || submitting || !payload?.campaign}>{submitting ? 'Confirmando con el servidor…' : loading ? 'Verificando…' : payload?.campaign ? 'Participar' : 'Participación no disponible'}</button>}
-        {result && <Link className="button button-primary participate-submit" href={`/${shopping}#jugar`}>Jugar otro código de tarjeta</Link>}
-        {result && <Link className="participate-back" href={`/${shopping}#progreso`}>Ver todos mis cupones QR</Link>}
-        <Link className="participate-back" href={`/${shopping}`}>Volver a la campaña</Link>
+        <p className={styles.lead}>{lead}</p>
       </section>
-      <footer className="participate-footer">Una campaña para compartir la magia.</footer>
+
+      <section className={styles.band} aria-live="polite" aria-busy={busy}>
+        {won && (
+          <div className={styles.prize}>
+            <h2 className={styles.prizeName}>{prizeName}</h2>
+            {result?.prize?.description && <p className={styles.prizeDesc}>{result.prize.description}</p>}
+            {result?.redeemCode && (
+              <div className={styles.voucher}>
+                <p className={styles.how}>Mostrá este QR en el local. Si no se puede escanear, dictá el código.</p>
+                {result.redeemQr && <Image unoptimized src={result.redeemQr} width={240} height={240} alt={`Código QR de canje para ${prizeName || 'tu premio'}`} />}
+                <code className={styles.code} aria-label={`Código de canje ${result.redeemCode}`}>{result.redeemCode}</code>
+                <button type="button" className={styles.copy} onClick={copyCode}>{copied ? <CheckIcon /> : <CopyIcon />}{copied ? 'Código copiado' : 'Copiar código'}</button>
+                <span className="sr-only" role="status">{copied ? 'Código copiado al portapapeles' : ''}</span>
+              </div>
+            )}
+            <ul className={styles.facts}>
+              {result?.expiresAt && <li><ClockIcon /><span>Válido hasta el {new Date(result.expiresAt).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })}</span></li>}
+              {merchants && <li><StoreIcon /><span>Canjealo en {merchants}</span></li>}
+            </ul>
+            <p className={styles.note}>{result?.redeemCode ? 'También quedó guardado en tus premios.' : 'Lo encontrás guardado en tus premios.'}</p>
+          </div>
+        )}
+
+        {(result || view === 'already') && (
+          <p className={styles.message}>
+            {!won && result?.instantPrizeLimitReached && result.priorInstantPrize?.name
+              ? `Ya ganaste tu premio de esta campaña (${cleanPrizeName(result.priorInstantPrize.name)}). Este toque igual quedó registrado. `
+              : ''}
+            {keepLooking}
+          </p>
+        )}
+
+        {/* El conteo del sorteo solo se muestra si la campaña tiene activada la recompensa de sorteo. */}
+        {result?.completionReward?.enabled && typeof result.raffleEntriesCount === 'number' && (
+          <p className={styles.note}>Participaciones acumuladas para el sorteo final: <strong>{result.raffleEntriesCount}</strong></p>
+        )}
+
+        {result?.completionReward?.unlocked && (
+          <div className={styles.reward} data-testid="completion-reward-credential">
+            <h2>{result.completionReward.justUnlocked ? '¡Encontraste todas las esferas!' : 'Ya encontraste todas las esferas'}</h2>
+            <p className={styles.rewardMode}>
+              {result.completionReward.mode === 'EXCLUSIVE_DRAW' ? 'Tenés acceso al sorteo exclusivo.' : 'Sumaste una participación extra en el sorteo final.'}
+            </p>
+            <p>{result.completionReward.terms}</p>
+            {result.completionReward.referenceId && <p>Referencia: <code>{result.completionReward.referenceId}</code></p>}
+          </div>
+        )}
+
+        {error && <p className={styles.error} role="alert">{error}</p>}
+
+        {view === 'ready' && (
+          <>
+            <button type="button" className={styles.primary} onClick={startPlay} disabled={busy || !payload?.campaign}>
+              {loading ? 'Buscando la esfera…' : submitting ? 'Haciendo tu toque…' : error ? 'Reintentar mi toque' : 'Hacer mi toque'}
+            </button>
+            <p className={styles.hint}>
+              {loading ? ' ' : registered
+                ? firstName ? `Hola, ${firstName}. Un toque y listo.` : 'Ya tenés tus datos guardados. Un toque y listo.'
+                : 'La primera vez te pedimos tus datos.'}
+            </p>
+          </>
+        )}
+        {view === 'offline' && (
+          <button type="button" className={styles.primary} onClick={() => setReloadKey((key) => key + 1)} disabled={loading}>
+            {loading ? 'Buscando la esfera…' : 'Reintentar'}
+          </button>
+        )}
+        {view === 'already' && (
+          <button type="button" className={styles.secondary} onClick={() => void play()} disabled={busy || !payload?.campaign}>
+            {submitting ? 'Buscando tu resultado…' : 'Ver qué me tocó acá'}
+          </button>
+        )}
+        {view === 'ready' || view === 'offline'
+          ? <Link className={styles.textLink} href={`/${shopping}`}>Ver mis premios</Link>
+          : <Link className={styles.primary} href={`/${shopping}`}>{homeLabel}</Link>}
+      </section>
+
+      {showRegistration && (
+        <ParticipantRegistration
+          shopping={shopping}
+          campaignName={payload?.campaign?.name}
+          rulesUrl={payload?.campaign?.rulesUrl}
+          submitLabel="Guardar y hacer mi toque"
+          onDismiss={() => setShowRegistration(false)}
+          onSuccess={(data) => {
+            setRegistered(true);
+            if (data.firstName) setFirstName(data.firstName);
+            setShowRegistration(false);
+            // El toque sigue solo: no hace falta volver a tocar el botón.
+            void play();
+          }}
+        />
+      )}
     </main>
   );
 }

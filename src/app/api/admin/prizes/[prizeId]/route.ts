@@ -4,7 +4,7 @@ import { authFailure, getAdminShopping, logAudit } from '@/lib/admin';
 import { prisma } from '@/lib/db';
 import { apiError, serviceUnavailable } from '@/lib/http';
 
-const schema = z.object({ shoppingSlug: z.string(), name: z.string().trim().min(2).max(120).optional(), description: z.string().max(1000).nullable().optional(), imageUrl: z.string().url().max(500).nullable().optional(), weight: z.number().int().min(1).max(100000).optional(), startsAt: z.string().datetime().nullable().optional(), endsAt: z.string().datetime().nullable().optional(), active: z.boolean().optional(), stockAdjustment: z.number().int().min(-1_000_000).max(1_000_000).optional(), stockReason: z.string().trim().min(2).max(200).optional() });
+const schema = z.object({ shoppingSlug: z.string(), name: z.string().trim().min(2).max(120).optional(), description: z.string().max(1000).nullable().optional(), imageUrl: z.string().url().max(500).nullable().optional(), weight: z.number().int().min(1).max(100000).optional(), startsAt: z.string().datetime().nullable().optional(), endsAt: z.string().datetime().nullable().optional(), active: z.boolean().optional(), dailyLimit: z.number().int().min(1).max(100_000).nullable().optional(), stockAdjustment: z.number().int().min(-1_000_000).max(1_000_000).optional(), stockReason: z.string().trim().min(2).max(200).optional() });
 
 export async function PATCH(request: NextRequest, context: { params: Promise<{ prizeId: string }> }) {
   if (!process.env.DATABASE_URL) return serviceUnavailable();
@@ -26,6 +26,8 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ p
         name: input.name, description: input.description, imageUrl: input.imageUrl,
         weight: input.weight, startsAt: input.startsAt === undefined ? undefined : input.startsAt ? new Date(input.startsAt) : null,
         endsAt: input.endsAt === undefined ? undefined : input.endsAt ? new Date(input.endsAt) : null, active: input.active,
+        // undefined = no tocar; null = quitar el tope diario.
+        dailyLimit: input.dailyLimit,
       } });
       await logAudit(tx, { actorId: scope.admin.id, shoppingId: scope.shopping.id, campaignId: current.campaignId, action: input.stockAdjustment ? 'PRIZE_UPDATED_STOCK' : 'PRIZE_UPDATED', entityType: 'Prize', entityId: prizeId, metadata: { fields: Object.keys(input).filter((field) => field !== 'shoppingSlug'), stockAdjustment: input.stockAdjustment ?? 0 } });
       return updated;

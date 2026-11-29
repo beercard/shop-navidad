@@ -10,6 +10,8 @@ const prizeInput = z.object({
   description: z.string().max(1000).optional(), imageUrl: z.string().url().max(500).optional().or(z.literal('')),
   stock: z.number().int().min(0).max(1_000_000), weight: z.number().int().min(1).max(100_000),
   startsAt: z.string().datetime().optional(), endsAt: z.string().datetime().optional(), active: z.boolean().default(true), maxPerPerson: z.number().int().min(1).max(100).default(1),
+  // Tope de entregas por día (hora de Argentina). null o ausente = sin tope diario.
+  dailyLimit: z.number().int().min(1).max(100_000).nullable().optional(),
 });
 
 export async function GET(request: NextRequest) {
@@ -37,10 +39,10 @@ export async function POST(request: NextRequest) {
         campaignId: input.campaignId, shoppingId: scope.shopping.id, name: input.name, description: input.description,
         imageUrl: input.imageUrl || null, totalStock: input.stock, remainingStock: input.stock, weight: input.weight,
         startsAt: input.startsAt ? new Date(input.startsAt) : null, endsAt: input.endsAt ? new Date(input.endsAt) : null,
-        active: input.active, maxPerPerson: input.maxPerPerson,
+        active: input.active, maxPerPerson: input.maxPerPerson, dailyLimit: input.dailyLimit ?? null,
       } });
       if (input.stock > 0) await tx.inventoryMovement.create({ data: { prizeId: created.id, actorId: scope.admin.id, campaignId: input.campaignId, shoppingId: scope.shopping.id, delta: input.stock, reason: 'Stock inicial' } });
-      await logAudit(tx, { actorId: scope.admin.id, shoppingId: scope.shopping.id, campaignId: input.campaignId, action: 'PRIZE_CREATED', entityType: 'Prize', entityId: created.id, metadata: { stock: input.stock } });
+      await logAudit(tx, { actorId: scope.admin.id, shoppingId: scope.shopping.id, campaignId: input.campaignId, action: 'PRIZE_CREATED', entityType: 'Prize', entityId: created.id, metadata: { stock: input.stock, dailyLimit: input.dailyLimit ?? null } });
       return created;
     });
     return NextResponse.json({ prize }, { status: 201 });

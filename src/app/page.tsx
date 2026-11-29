@@ -1,23 +1,45 @@
+import Image from 'next/image';
 import Link from 'next/link';
+import { SHOPPING_IDS, getShoppingBrand } from '@/lib/brand';
 
-export const metadata = { manifest: '/manifest.webmanifest' };
+export const metadata = { title: 'Toque Navideño · Elegí tu shopping' };
+
+const places: Record<string, string> = { centenario: 'Corrientes', uniplaza: 'La Unidad, Corrientes', sarmiento: 'Resistencia, Chaco' };
 
 export default function ShoppingGateway() {
   return (
     <main className="shopping-gateway">
-      <div className="gateway-spark" aria-hidden="true">✦</div>
-      <p className="gateway-kicker">NAVIDAD MÁGICA</p>
-      <h1>Elegí dónde empieza<br/><em>tu aventura.</em></h1>
-      <p className="gateway-intro">Cada shopping tiene su propia campaña, premios y tarjetas. Entrá a la experiencia que corresponde a tu visita.</p>
+      <h1><span>Llegó el toque</span><em>Navideño</em></h1>
+      <p className="gateway-intro">Encontrá las esferas con deseos, hacé tu toque y llevate un premio. Elegí el shopping donde estás.</p>
       <div className="gateway-options">
-        <Link href="/centenario" className="gateway-option gateway-centenario"><span>01 · CORRIENTES</span><strong>Centenario Shopping</strong><small>Una Navidad para compartir ↗</small></Link>
-        <Link href="/uniplaza" className="gateway-option gateway-uniplaza"><span>02 · LA UNIDAD</span><strong>UniPlaza Shopping</strong><small>Una Navidad para recorrer ↗</small></Link>
+        {SHOPPING_IDS.map((id) => {
+          const brand = getShoppingBrand(id);
+          return (
+            <Link key={id} href={`/${id}`} className="gateway-option">
+              {brand.logo.src && <Image src={brand.logo.src} alt="" width={160} height={72} unoptimized />}
+              <span><strong>{brand.name}</strong><small>{places[id]}</small></span>
+              <b aria-hidden="true">→</b>
+            </Link>
+          );
+        })}
       </div>
-      <footer>Una campaña, dos experiencias propias.</footer>
+      <footer>Del 1 al 24 de diciembre de 2026 o hasta agotar stock de premios.</footer>
       <style>{`
-        .shopping-gateway{min-height:100svh;padding:max(48px,10vh) clamp(20px,6vw,80px) 28px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:radial-gradient(ellipse at 50% 0%,#e6eee9 0%,#f8f5ed 56%);color:#203a31;font-family:Arial,sans-serif}
-        .gateway-spark{font-size:34px;color:#b57642}.gateway-kicker{font:11px ui-monospace,monospace;letter-spacing:.2em;margin:14px 0}.shopping-gateway h1{font:500 clamp(38px,7vw,72px)/1.05 Georgia,serif;letter-spacing:-.045em;margin:10px 0 16px}.shopping-gateway h1 em{color:#a65c43;font-weight:400}.gateway-intro{max-width:56ch;color:#4f5d53;line-height:1.7;margin:0 auto 30px}.gateway-options{width:min(100%,960px);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;text-align:left}.gateway-option{min-height:190px;padding:clamp(20px,4vw,34px);display:flex;flex-direction:column;justify-content:space-between;text-decoration:none;color:#fff;border-radius:16px;background:linear-gradient(135deg,#315d4b,#203f34);transition:transform .2s,box-shadow .2s}.gateway-option:hover{transform:translateY(-3px);box-shadow:0 16px 32px #203a3126}.gateway-uniplaza{background:linear-gradient(135deg,#315c70,#203e4d);border-radius:28px 8px 28px 8px}.gateway-option:focus-visible{outline:3px solid #9e5c2e;outline-offset:3px}.gateway-option span,.gateway-option small{font:10px ui-monospace,monospace;letter-spacing:.1em}.gateway-option strong{font:500 clamp(22px,3.5vw,34px) Georgia,serif}.gateway-option small{letter-spacing:0}.shopping-gateway footer{margin-top:auto;padding-top:42px;color:#536158;font-size:12px}
-        @media(max-width:620px){.shopping-gateway{justify-content:flex-start;padding-top:max(64px,12vh)}.gateway-options{grid-template-columns:1fr}.gateway-option{min-height:155px}}
+        .shopping-gateway{min-height:100svh;padding:max(56px,9vh) 20px 28px;display:flex;flex-direction:column;align-items:center;text-align:center;color:#fff;font-family:var(--font-dm-sans),Arial,sans-serif;background:radial-gradient(120% 60% at 80% 0%,rgb(255 190 120 / 20%),transparent 55%),linear-gradient(160deg,#8e0b16,#c1121f 46%,#d81b24)}
+        .shopping-gateway h1{margin:0;display:grid;justify-items:center;line-height:1}
+        .shopping-gateway h1 span{font-size:clamp(20px,6vw,28px);font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+        .shopping-gateway h1 em{font:italic 700 clamp(54px,17vw,96px)/1 var(--font-playfair),Georgia,serif;color:#ecd3a2;text-shadow:0 2px 0 rgb(90 6 14 / 45%)}
+        .gateway-intro{max-width:34ch;margin:16px auto 26px;line-height:1.5;color:rgb(255 255 255 / 92%)}
+        .gateway-options{width:min(100%,460px);display:grid;gap:12px;text-align:left}
+        .gateway-option{min-height:84px;padding:14px 16px;display:flex;align-items:center;gap:14px;border-radius:18px;background:#fff;color:#2a1a1a;text-decoration:none;box-shadow:0 10px 24px rgb(60 4 10 / 28%);transition:transform .15s}
+        .gateway-option img{width:84px;height:48px;object-fit:contain;flex:none}
+        .gateway-option span{flex:1;min-width:0;display:grid;gap:2px}
+        .gateway-option strong{font-size:17px}
+        .gateway-option small{font-size:13px;color:#6b5a5a}
+        .gateway-option b{font-size:20px;color:#c1121f}
+        .gateway-option:active{transform:scale(.98)}
+        .gateway-option:focus-visible{outline:3px solid #ecd3a2;outline-offset:3px}
+        .shopping-gateway footer{margin-top:auto;padding-top:32px;font-size:12.5px;color:rgb(255 255 255 / 80%)}
         @media(prefers-reduced-motion:reduce){.gateway-option{transition:none}}
       `}</style>
     </main>

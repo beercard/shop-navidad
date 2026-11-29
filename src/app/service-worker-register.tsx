@@ -8,6 +8,13 @@ export function ServiceWorkerRegister() {
   const updateRequested = useRef(false);
 
   useEffect(() => {
+    // La campaña se usa como página web: se cancela el aviso de instalación que muestra Chrome en Android.
+    const cancelInstallPrompt = (event: Event) => event.preventDefault();
+    window.addEventListener('beforeinstallprompt', cancelInstallPrompt);
+    return () => window.removeEventListener('beforeinstallprompt', cancelInstallPrompt);
+  }, []);
+
+  useEffect(() => {
     if (process.env.NODE_ENV !== 'production' || !('serviceWorker' in navigator)) return;
     let active = true;
     const hadController = Boolean(navigator.serviceWorker.controller);

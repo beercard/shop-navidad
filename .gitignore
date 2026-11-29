@@ -11,3 +11,7 @@ test-results/
 playwright-report/
 .vercel/
 *.tsbuildinfo
+
+# Credenciales y documentos internos: nunca al repositorio
+privado/
+.next-*/

@@ -1,377 +1,506 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { brandCssVariables, getShoppingBrand, type ShoppingBrandId } from "@/lib/brand";
-import { AlertIcon, CheckIcon, ClockIcon, KeyboardIcon, ListIcon, LogoutIcon, ScanIcon, ShieldIcon, SpinnerIcon, WifiOffIcon } from "./icons";
+import { FormEvent, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ChangeEvent, type ClipboardEvent, type ReactNode } from "react";
+import { AlertIcon, CheckIcon, ClockIcon, CloseIcon, EyeIcon, EyeOffIcon, KeyboardIcon, ListIcon, LogoutIcon, ScanIcon, SpinnerIcon, StarIcon, StoreIcon, UserIcon, WifiOffIcon } from "./icons";
 import { haptics } from "./haptics";
 import { QrScanner } from "./qr-scanner";
+import {
+  ApiError, CODE_LENGTH, api, argentinaDate, canonicalCode, caretAfter, countBefore, dayKeyOf, dayLabel, formatTypedCode, hasConfusableChars,
+  isSessionLost, rejectionFor, timeOnly, typedLength, whenText,
+  type HistoryResponse, type HistoryRow, type MerchantSession, type Preview, type Redeemed, type Rejection,
+} from "./portal";
 import styles from "./merchant.module.css";
 
-type MerchantSession = { user: { id: string; name: string }; merchant: { id: string; slug: string; name: string; shopping: { slug: ShoppingBrandId; name: string } } };
-type Preview = { prize: { name: string; description: string | null }; campaign: string; expiresAt: string; maskedCode: string };
-type Redeemed = { ok: true; prize: { name: string }; campaign: string; redeemedAt: string; maskedCode?: string; alreadyRedeemed?: boolean };
-type HistoryRow = { id: string; maskedCode: string; redeemedAt: string | null; prize: { name: string }; campaign: { name: string }; redeemedBy: { name: string } | null };
-type HistoryResponse = { merchant: { name: string; shoppingName: string }; todayCount: number; redemptions: HistoryRow[] };
-type Screen = "validate" | "history" | "security";
-type Range = "all" | "week" | "today";
+type Screen = "validate" | "history" | "account";
+type Range = "today" | "week" | "all";
+type Flow =
+  | { step: "idle" }
+  | { step: "scan" }
+  | { step: "checking"; code: string }
+  | { step: "valid"; code: string; preview: Preview }
+  | { step: "done"; result: Redeemed; firstName: string | null }
+  | { step: "rejected"; code: string; rejection: Rejection };
 
+const EMAIL_KEY = "merchant-portal:last-email";
 const cx = (...names: Array<string | false | undefined>) => names.filter(Boolean).join(" ");
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
-async function api<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, { ...init, cache: "no-store", headers: { ...(init?.body ? { "Content-Type": "application/json" } : {}), ...init?.headers } });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || "No pudimos completar la operación.");
-  return data as T;
-}
-
-function localDate(daysAgo = 0) {
-  const date = new Date();
-  date.setDate(date.getDate() - daysAgo);
-  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
-}
-
-function displayDate(value: string | null) {
-  return value ? new Date(value).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" }) : "—";
-}
-
-/** Normaliza igual que el servidor: sin espacios y en mayúsculas. La validación real sigue siendo la del backend. */
-function normalizeCode(value: string) {
-  return value.replace(/\s+/g, "").toUpperCase();
-}
-const CODE_PATTERN = /^[A-Z0-9-]{8,40}$/;
-
-function readCouponFromQr(value: string) {
-  const raw = value.trim();
-  let candidate = raw;
-  if (/^https?:\/\//i.test(raw)) {
-    try {
-      const url = new URL(raw);
-      candidate = url.searchParams.get("code") || url.searchParams.get("coupon") || "";
-    } catch { return null; }
-  }
-  const normalized = normalizeCode(candidate);
-  return CODE_PATTERN.test(normalized) ? normalized : null;
-}
-
-function Notice({ kind, children, title }: { kind: "error" | "success" | "info"; children: React.ReactNode; title?: string }) {
+function Notice({ kind, title, children }: { kind: "error" | "success" | "info"; title?: string; children: ReactNode }) {
   const Icon = kind === "success" ? CheckIcon : kind === "error" ? AlertIcon : ClockIcon;
-  return <div className={styles.notice} data-kind={kind} role={kind === "error" ? "alert" : "status"}><Icon width={20} height={20} /><div>{title && <strong>{title}</strong>}{children}</div></div>;
+  return <div className={styles.notice} data-kind={kind} role={kind === "error" ? "alert" : "status"}><Icon /><div>{title && <strong>{title}</strong>}{children}</div></div>;
+}
+
+/** Campo de contraseña con botón para verla: en el mostrador es más común equivocarse al tipear que tener a alguien mirando. */
+function PasswordField({ label, value, onChange, autoComplete, hint, minLength }: { label: string; value: string; onChange: (value: string) => void; autoComplete: string; hint?: string; minLength?: number }) {
+  const id = useId();
+  const [visible, setVisible] = useState(false);
+  const [caps, setCaps] = useState(false);
+  return <div className={styles.field}>
+    <label htmlFor={id}>{label}</label>
+    <div className={styles.passwordWrap}>
+      <input id={id} className={styles.input} type={visible ? "text" : "password"} autoComplete={autoComplete} autoCapitalize="none" autoCorrect="off" spellCheck={false} minLength={minLength} maxLength={200} value={value} required aria-describedby={hint || caps ? `${id}-hint` : undefined}
+        onChange={(event) => onChange(event.target.value)} onKeyUp={(event) => setCaps(event.getModifierState("CapsLock"))} onBlur={() => setCaps(false)} />
+      <button type="button" className={styles.reveal} aria-pressed={visible} aria-label={visible ? "Ocultar contraseña" : "Mostrar contraseña"} onClick={() => setVisible((current) => !current)}>{visible ? <EyeOffIcon /> : <EyeIcon />}<span aria-hidden="true">{visible ? "Ocultar" : "Ver"}</span></button>
+    </div>
+    {(hint || caps) && <p id={`${id}-hint`} className={styles.hint}>{caps ? <strong>Bloq Mayús está activado. </strong> : null}{hint}</p>}
+  </div>;
+}
+
+function loginErrorText(error: unknown) {
+  if (!(error instanceof ApiError)) return "No pudimos iniciar sesión. Probá de nuevo.";
+  if (error.code === "INVALID_CREDENTIALS") return "El correo o la contraseña no coinciden. Revisá que el correo esté completo y fijate en las mayúsculas de la contraseña (podés tocar “Ver”).";
+  if (error.code === "RATE_LIMITED") return "Hubo demasiados intentos seguidos. Esperá 15 minutos y probá otra vez, o pedile al shopping una contraseña nueva.";
+  if (error.code === "VALIDATION_ERROR") return "Revisá el correo: tiene que estar completo, por ejemplo tulocal@shopping.toque.";
+  if (error.code === "NETWORK") return "No hay conexión. Revisá el wifi o los datos y probá otra vez.";
+  if (error.code === "FORBIDDEN") return "Esta cuenta no tiene un local asignado para validar premios. Pedile al shopping que revise el acceso.";
+  if (error.code === "SERVICE_UNAVAILABLE") return "El portal no está disponible en este momento. Probá de nuevo en unos minutos.";
+  return "No pudimos iniciar sesión. Probá de nuevo en unos segundos.";
+}
+
+function Login({ online, notice, onSignedIn }: { online: boolean; notice: string; onSignedIn: (session: MerchantSession) => void }) {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let saved = "";
+    try { saved = window.localStorage.getItem(EMAIL_KEY) ?? ""; } catch { /* almacenamiento bloqueado: se escribe a mano */ }
+    if (!saved) return;
+    const timer = window.setTimeout(() => setEmail((current) => current || saved), 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  async function signIn(event: FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    const cleanEmail = email.trim().toLowerCase();
+    setError(""); setBusy(true);
+    try {
+      await api("/api/auth/login", { method: "POST", body: JSON.stringify({ email: cleanEmail, password }) });
+      const data = await api<MerchantSession>("/api/merchant/session");
+      try { window.localStorage.setItem(EMAIL_KEY, cleanEmail); } catch { /* sin almacenamiento */ }
+      onSignedIn(data);
+    } catch (cause) {
+      // Si la contraseña era correcta pero la cuenta no es de un comercio, no se deja una sesión a medias.
+      if (cause instanceof ApiError && cause.code === "FORBIDDEN") await api("/api/auth/logout", { method: "POST" }).catch(() => undefined);
+      setError(loginErrorText(cause));
+    } finally { setBusy(false); }
+  }
+
+  return <main className={styles.page}>
+    <header className={styles.header}><div className={styles.headerInner}>
+      <span className={styles.mark} aria-hidden="true"><StarIcon /></span>
+      <p className={styles.who}><strong>Toque Navideño</strong><span>Portal de comercios</span></p>
+    </div></header>
+    <div className={styles.loginWrap}>
+      <h1 className={styles.loginTitle}>Ingresá con la cuenta de tu local</h1>
+      <p className={styles.lead}>Desde acá validás los premios que los clientes ganaron en el shopping.</p>
+      {!online && <div className={styles.offlineBar} role="status"><WifiOffIcon /><span><strong>Sin conexión.</strong> Para ingresar hace falta internet.</span></div>}
+      {notice && !error && <Notice kind="info">{notice}</Notice>}
+      {error && <Notice kind="error" title="No pudimos ingresar">{error}</Notice>}
+      <form className={styles.form} onSubmit={signIn}>
+        <div className={styles.field}>
+          <label htmlFor="login-email">Usuario del local</label>
+          <input id="login-email" className={styles.input} type="email" inputMode="email" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={254} placeholder="tulocal@shopping.toque" value={email} onChange={(event) => setEmail(event.target.value)} required />
+        </div>
+        <PasswordField label="Contraseña" value={password} onChange={setPassword} autoComplete="current-password" />
+        <button className={cx(styles.button, styles.buttonPrimary, styles.buttonBig)} type="submit" disabled={busy}>{busy && <SpinnerIcon className={styles.spin} />}{busy ? "Ingresando…" : "Ingresar"}</button>
+      </form>
+      <p className={styles.fine}>Este dispositivo queda con la sesión abierta durante la jornada (hasta 14 horas), así no tenés que ingresar en cada canje. ¿No tenés la contraseña o no funciona? Pedile una nueva a la administración del shopping.</p>
+    </div>
+  </main>;
 }
 
 export default function MerchantPage() {
   const [session, setSession] = useState<MerchantSession | null>(null);
   const [checking, setChecking] = useState(true);
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const [loginNotice, setLoginNotice] = useState("");
+  const [online, setOnline] = useState(true);
+  const [screen, setScreen] = useState<Screen>("validate");
+  const [flow, setFlow] = useState<Flow>({ step: "idle" });
   const [code, setCode] = useState("");
   const [codeError, setCodeError] = useState("");
-  const [manualOpen, setManualOpen] = useState(false);
-  const [preview, setPreview] = useState<Preview | null>(null);
-  const [result, setResult] = useState<Redeemed | null>(null);
-  const [history, setHistory] = useState<HistoryRow[]>([]);
-  const [todayCount, setTodayCount] = useState(0);
-  const [range, setRange] = useState<Range>("all");
-  const [screen, setScreen] = useState<Screen>("validate");
-  const [scannerOpen, setScannerOpen] = useState(false);
-  const [online, setOnline] = useState(true);
-  const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [confirmError, setConfirmError] = useState("");
+  const [todayCount, setTodayCount] = useState<number | null>(null);
+  const [todayRows, setTodayRows] = useState<HistoryRow[]>([]);
+  const [range, setRange] = useState<Range>("today");
+  const [history, setHistory] = useState<{ rows: HistoryRow[]; total: number } | null>(null);
   const [historyBusy, setHistoryBusy] = useState(false);
-  const [error, setError] = useState("");
   const [historyError, setHistoryError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [signOutAsk, setSignOutAsk] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
-  const [passwordChanged, setPasswordChanged] = useState(false);
   const [passwordBusy, setPasswordBusy] = useState(false);
+  const [passwordResult, setPasswordResult] = useState<{ ok: boolean; text: string } | null>(null);
+
   const headingRef = useRef<HTMLHeadingElement>(null);
   const codeInputRef = useRef<HTMLInputElement>(null);
+  const caretRef = useRef<number | null>(null);
+  const lock = useRef(false);
+  const focusCodeNext = useRef(false);
 
-  const shopping = session?.merchant.shopping.slug;
-  const brand = useMemo(() => shopping ? getShoppingBrand(shopping) : getShoppingBrand("centenario"), [shopping]);
-  const brandStyle = useMemo(() => brandCssVariables(brand) as CSSProperties, [brand]);
-  const view = scannerOpen ? "scan" : result ? "result" : preview ? "confirm" : screen;
-  const focusedFlow = view === "scan" || view === "confirm" || view === "result";
+  const view = flow.step === "idle" ? screen : flow.step;
+  const inFlow = flow.step !== "idle";
 
-  const loadHistory = useCallback(async (selectedRange: Range = range) => {
-    if (!session) return;
-    setHistoryBusy(true);
-    setHistoryError("");
-    const params = new URLSearchParams();
-    if (selectedRange === "today") params.set("from", localDate());
-    if (selectedRange === "week") params.set("from", localDate(6));
-    try {
-      const query = params.toString();
-      const data = await api<HistoryResponse>("/api/merchant/coupons/history" + (query ? "?" + query : ""));
-      setHistory(data.redemptions);
-      setTodayCount(data.todayCount);
-    } catch (cause) {
-      setHistoryError(cause instanceof Error ? cause.message : "No pudimos cargar el historial.");
-    } finally { setHistoryBusy(false); }
-  }, [range, session]);
+  /* ---------- Sesión ---------- */
 
-  const loadSession = useCallback(async () => {
-    const data = await api<MerchantSession>("/api/merchant/session");
-    if (!data.merchant) throw new Error("La cuenta no tiene un único comercio activo asignado. Contactá al administrador.");
-    setSession(data);
-    return data;
+  const sessionLost = useCallback((error: unknown) => {
+    const expired = error instanceof ApiError && error.status === 401;
+    setSession(null); setFlow({ step: "idle" }); setScreen("validate"); setConfirming(false); setConfirmError(""); setTodayRows([]); setTodayCount(null); setHistory(null);
+    setLoginNotice(expired ? "La sesión de este dispositivo venció. Ingresá de nuevo para seguir validando." : "Esta cuenta ya no está habilitada para validar premios. Consultá con la administración del shopping.");
   }, []);
 
   useEffect(() => {
     let active = true;
     api<{ user: MerchantSession["user"] | null; merchant: MerchantSession["merchant"] | null }>("/api/merchant/session?optional=1").then((data) => {
-      if (!active) return;
-      if (!data.user || !data.merchant) { setSession(null); return; }
-      setSession({ user: data.user, merchant: data.merchant });
-    }).catch(() => { if (active) setSession(null); }).finally(() => { if (active) setChecking(false); });
+      if (active && data.user && data.merchant) setSession({ user: data.user, merchant: data.merchant });
+    }).catch(() => undefined).finally(() => { if (active) setChecking(false); });
     return () => { active = false; };
   }, []);
 
   useEffect(() => {
-    setOnline(navigator.onLine);
     const update = () => setOnline(navigator.onLine);
+    update();
     window.addEventListener("online", update);
     window.addEventListener("offline", update);
     return () => { window.removeEventListener("online", update); window.removeEventListener("offline", update); };
   }, []);
 
-  useEffect(() => {
-    if (session) void loadHistory("all");
-  }, [session, loadHistory]);
+  /* ---------- Canjes de hoy e historial ---------- */
 
-  useEffect(() => {
-    if (session && screen === "history") void loadHistory(range);
-  }, [session, screen, range, loadHistory]);
-
-  // Al cambiar de pantalla el foco pasa al título: lector de pantalla y teclado siguen el flujo.
-  useEffect(() => {
-    if (session) headingRef.current?.focus({ preventScroll: false });
-  }, [view, session]);
-
-  useEffect(() => {
-    if (manualOpen && view === "validate") codeInputRef.current?.focus();
-  }, [manualOpen, view]);
-
-  async function signIn(event: FormEvent) {
-    event.preventDefault();
-    if (busy) return;
-    setError("");
-    setBusy(true);
+  const loadToday = useCallback(async () => {
     try {
-      await api("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
-      await loadSession();
-      setPassword("");
-      setError("");
-      setScreen("validate");
-    } catch (cause) {
-      await api("/api/auth/logout", { method: "POST" }).catch(() => undefined);
-      setSession(null);
-      setError(cause instanceof Error ? cause.message : "No se pudo iniciar sesión. Revisá los datos e intentá de nuevo.");
-    } finally { setBusy(false); }
+      const data = await api<HistoryResponse>(`/api/merchant/coupons/history?from=${argentinaDate()}&limit=100`);
+      setTodayCount(data.todayCount);
+      setTodayRows(data.redemptions);
+    } catch (error) { if (isSessionLost(error)) sessionLost(error); }
+  }, [sessionLost]);
+
+  const loadHistory = useCallback(async (selected: Range) => {
+    setHistoryBusy(true); setHistoryError("");
+    const from = selected === "today" ? argentinaDate() : selected === "week" ? argentinaDate(6) : "";
+    try {
+      const data = await api<HistoryResponse>(`/api/merchant/coupons/history?limit=100${from ? `&from=${from}` : ""}`);
+      setHistory({ rows: data.redemptions, total: data.periodCount ?? data.redemptions.length });
+      setTodayCount(data.todayCount);
+      if (selected === "today") setTodayRows(data.redemptions);
+    } catch (error) {
+      if (isSessionLost(error)) { sessionLost(error); return; }
+      setHistoryError(error instanceof ApiError && error.code === "NETWORK" ? "Sin conexión. No pudimos cargar los canjes." : "No pudimos cargar los canjes.");
+    } finally { setHistoryBusy(false); }
+  }, [sessionLost]);
+
+  const sessionId = session?.user.id;
+  useEffect(() => {
+    if (!sessionId) return;
+    const timer = window.setTimeout(() => { void loadToday(); }, 0);
+    return () => window.clearTimeout(timer);
+  }, [sessionId, loadToday]);
+
+  useEffect(() => {
+    if (!sessionId || screen !== "history") return;
+    const timer = window.setTimeout(() => { void loadHistory(range); }, 0);
+    return () => window.clearTimeout(timer);
+  }, [sessionId, screen, range, loadHistory]);
+
+  /* ---------- Foco: cada pantalla nueva lleva el foco a su título (o al código, si se vuelve a escribir) ---------- */
+
+  useEffect(() => {
+    if (!sessionId) return;
+    const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+    if (view === "validate" && (focusCodeNext.current || finePointer)) codeInputRef.current?.focus();
+    else headingRef.current?.focus();
+    focusCodeNext.current = false;
+    window.scrollTo({ top: 0 });
+  }, [view, sessionId]);
+
+  useLayoutEffect(() => {
+    if (caretRef.current === null || !codeInputRef.current) return;
+    codeInputRef.current.setSelectionRange(caretRef.current, caretRef.current);
+    caretRef.current = null;
+  }, [code]);
+
+  /* ---------- Validar ---------- */
+
+  async function validate(raw: string, via: "scan" | "typed") {
+    if (lock.current) return;
+    const canonical = canonicalCode(raw);
+    if (!canonical) {
+      haptics.error();
+      if (via === "scan") setFlow({ step: "rejected", code: "", rejection: { tone: "check", action: "Revisá el QR", title: "Ese QR no es un cupón", lines: ["Pedile al cliente que abra su cupón de premio y muestre el QR que aparece ahí.", "Si no se lee, escribí el código que figura debajo del QR."], fix: true } });
+      else setCodeError("Ese código no es válido. Tiene que tener 16 letras y números.");
+      return;
+    }
+    lock.current = true;
+    setCodeError(""); setConfirmError("");
+    setFlow({ step: "checking", code: canonical });
+    try {
+      const preview = await api<{ valid: true } & Preview>("/api/merchant/coupons/lookup", { method: "POST", body: JSON.stringify({ code: canonical }) });
+      haptics.scan();
+      setFlow({ step: "valid", code: canonical, preview });
+    } catch (error) {
+      if (isSessionLost(error)) { setCode(formatTypedCode(canonical)); sessionLost(error); return; }
+      haptics.error();
+      setFlow({ step: "rejected", code: canonical, rejection: rejectionFor(error, canonical) });
+    } finally { lock.current = false; }
   }
+
+  function submitTyped(event: FormEvent) {
+    event.preventDefault();
+    const missing = CODE_LENGTH - typedLength(code);
+    if (missing === CODE_LENGTH) { setCodeError("Escribí el código que el cliente tiene debajo del QR."); codeInputRef.current?.focus(); return; }
+    if (missing > 0) { setCodeError(`${missing === 1 ? "Falta 1 carácter" : `Faltan ${missing} caracteres`}: el código tiene 16 letras y números.`); codeInputRef.current?.focus(); return; }
+    void validate(code, "typed");
+  }
+
+  function onCodeChange(event: ChangeEvent<HTMLInputElement>) {
+    const raw = event.target.value;
+    const formatted = formatTypedCode(raw);
+    caretRef.current = caretAfter(formatted, countBefore(raw, event.target.selectionStart ?? raw.length));
+    setCode(formatted);
+    setCodeError("");
+  }
+
+  function onCodePaste(event: ClipboardEvent<HTMLInputElement>) {
+    // Pegar un enlace o un código completo (también lo que "tipea" un lector de mostrador) reemplaza todo el campo.
+    const pasted = canonicalCode(event.clipboardData.getData("text"));
+    if (!pasted) return;
+    event.preventDefault();
+    setCode(formatTypedCode(pasted));
+    setCodeError("");
+  }
+
+  async function confirmDelivery() {
+    if (flow.step !== "valid" || lock.current) return;
+    const { code: current, preview } = flow;
+    lock.current = true;
+    setConfirming(true); setConfirmError("");
+    try {
+      const result = await api<Redeemed>("/api/merchant/coupons/redeem", { method: "POST", body: JSON.stringify({ code: current }) });
+      haptics.success();
+      setFlow({ step: "done", result, firstName: preview.participant?.firstName ?? null });
+      setCode("");
+      void loadToday();
+    } catch (error) {
+      if (isSessionLost(error)) { setCode(formatTypedCode(current)); sessionLost(error); return; }
+      haptics.error();
+      const soft = error instanceof ApiError && ["NETWORK", "ERROR", "INTERNAL_ERROR", "SERVICE_UNAVAILABLE", "RATE_LIMITED"].includes(error.code);
+      if (soft) {
+        setConfirmError(error instanceof ApiError && error.code === "RATE_LIMITED"
+          ? "Hubo demasiados canjes seguidos desde este dispositivo. Esperá unos minutos y tocá de nuevo “Confirmar entrega”."
+          : "No llegó la confirmación del servidor. Revisá la conexión y tocá de nuevo “Confirmar entrega”: el canje no se duplica.");
+      } else {
+        // El cupón dejó de ser válido entre la consulta y la confirmación: se vuelve a consultar para mostrar el motivo con detalle.
+        const detail = await api("/api/merchant/coupons/lookup", { method: "POST", body: JSON.stringify({ code: current }) }).then(() => error, (again) => again instanceof ApiError && error instanceof ApiError && again.code === error.code ? again : error);
+        setFlow({ step: "rejected", code: current, rejection: rejectionFor(detail, current) });
+      }
+    } finally { lock.current = false; setConfirming(false); }
+  }
+
+  function reset(focusCode = false) {
+    focusCodeNext.current = focusCode;
+    setFlow({ step: "idle" }); setScreen("validate"); setCode(""); setCodeError(""); setConfirmError("");
+  }
+
+  function fixCode(previous: string) {
+    focusCodeNext.current = true;
+    setFlow({ step: "idle" }); setScreen("validate"); setCode(formatTypedCode(previous)); setCodeError("");
+  }
+
+  /* ---------- Cuenta ---------- */
 
   async function signOut() {
-    setBusy(true);
-    try { await api("/api/auth/logout", { method: "POST" }); }
-    finally {
-      setSession(null); setPreview(null); setResult(null); setHistory([]); setCode(""); setNotice(""); setError(""); setManualOpen(false); setBusy(false);
-    }
-  }
-
-  async function lookup(value = code) {
-    if (!session || busy) return;
-    const normalized = normalizeCode(value);
-    if (!CODE_PATTERN.test(normalized)) { setCodeError("Ingresá el código completo: entre 8 y 40 letras, números o guiones."); setManualOpen(true); return; }
-    setCodeError("");
-    if (!navigator.onLine) { setError("No hay conexión. Conectate para consultar el cupón: no se puede confirmar un canje sin validarlo en línea."); return; }
-    setBusy(true); setError(""); setNotice(""); setPreview(null); setResult(null); setCode(normalized);
-    try {
-      const data = await api<{ valid: true } & Preview>("/api/merchant/coupons/lookup", { method: "POST", body: JSON.stringify({ code: normalized }) });
-      setPreview(data);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "No pudimos verificar el código. Revisalo e intentá otra vez.");
-      haptics.error();
-      setManualOpen(true);
-    } finally { setBusy(false); }
-  }
-
-  function handleQr(value: string) {
-    const coupon = readCouponFromQr(value);
-    setScannerOpen(false);
-    if (!coupon) { setError("El QR no contiene un código de cupón válido. Probá con el QR del premio o ingresá el código manualmente."); return; }
-    setCode(coupon);
-    void lookup(coupon);
-  }
-
-  async function redeem() {
-    if (!session || !preview || busy || !online) return;
-    setBusy(true); setError(""); setNotice("");
-    try {
-      const data = await api<Redeemed>("/api/merchant/coupons/redeem", { method: "POST", body: JSON.stringify({ code }) });
-      setResult({ ...data, maskedCode: preview.maskedCode });
-      haptics.success();
-      setPreview(null);
-      setCode("");
-      setManualOpen(false);
-      void loadHistory("all");
-    } catch (cause) {
-      haptics.error();
-      setError((cause instanceof Error ? cause.message : "No recibimos la confirmación.") + " No entregues el premio hasta ver la confirmación. Podés reintentar: el servidor evita duplicar el canje.");
-    } finally { setBusy(false); }
-  }
-
-  function backToScanner() {
-    setPreview(null); setResult(null); setError(""); setNotice(""); setCode(""); setCodeError(""); setScreen("validate");
+    setSigningOut(true);
+    try { await api("/api/auth/logout", { method: "POST" }); } catch { /* sin conexión: igual se cierra en pantalla */ }
+    setSession(null); setFlow({ step: "idle" }); setScreen("validate"); setCode(""); setTodayRows([]); setTodayCount(null); setHistory(null); setSignOutAsk(false); setSigningOut(false); setLoginNotice("");
+    setCurrentPassword(""); setNewPassword(""); setPasswordResult(null);
   }
 
   async function changePassword(event: FormEvent) {
     event.preventDefault();
-    setError(""); setNotice(""); setPasswordChanged(false); setPasswordBusy(true);
+    if (passwordBusy) return;
+    setPasswordResult(null); setPasswordBusy(true);
     try {
       await api("/api/auth/password", { method: "POST", body: JSON.stringify({ currentPassword, newPassword }) });
-      setCurrentPassword(""); setNewPassword(""); setPasswordChanged(true);
-      setNotice("Contraseña actualizada. La sesión segura sigue activa en este dispositivo.");
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "No se pudo cambiar la contraseña."); }
-    finally { setPasswordBusy(false); }
+      setCurrentPassword(""); setNewPassword("");
+      setPasswordResult({ ok: true, text: "Contraseña cambiada. Este dispositivo sigue con la sesión abierta; los demás van a tener que ingresar de nuevo." });
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) { sessionLost(error); return; }
+      const text = !(error instanceof ApiError) ? "No pudimos cambiar la contraseña."
+        : error.code === "NETWORK" ? "Sin conexión. No pudimos cambiar la contraseña."
+          : error.code === "VALIDATION_ERROR" ? "La contraseña nueva tiene que tener al menos 12 caracteres."
+            : error.message || "No pudimos cambiar la contraseña.";
+      setPasswordResult({ ok: false, text });
+    } finally { setPasswordBusy(false); }
   }
 
-  const connection = <span className={styles.connection} data-online={online} role="status">{online ? "En línea" : "Sin conexión"}</span>;
-  const offlineBar = !online && <div className={styles.offlineBar} role="status"><WifiOffIcon width={20} height={20} /><span><strong>Sin conexión.</strong> No se puede consultar ni canjear hasta que vuelva internet. Cuando se recupere, podés seguir desde acá.</span></div>;
+  /* ---------- Render ---------- */
 
-  if (checking) return <main className={styles.page} style={brandStyle}><div className={styles.fullPageState} role="status">Comprobando la sesión segura…</div></main>;
+  if (checking) return <main className={styles.page}><div className={styles.fullPageState} role="status"><SpinnerIcon className={styles.spin} />Abriendo el portal…</div></main>;
 
-  if (!session) return <main className={styles.page} style={brandStyle} data-shopping="centenario">
-    <header className={styles.header}><div className={styles.headerInner}><span className={styles.brand}><span className={styles.brandMark} aria-hidden="true">✳</span><span className={styles.brandName}>Navidad Mágica</span></span>{connection}</div></header>
-    <div className={styles.loginWrap}>
-      <div className={styles.loginMark} aria-hidden="true">✳</div>
-      <h1 className={styles.loginTitle}>Portal de comercios</h1>
-      <p className={styles.loginLead}>Ingresá con la cuenta de tu local para validar los premios de Navidad Mágica.</p>
-      {offlineBar}
-      {error && <Notice kind="error">{error}</Notice>}
-      <form className={styles.form} onSubmit={signIn}>
-        <label className={styles.field}>Correo<input className={styles.input} type="email" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} required /></label>
-        <label className={styles.field}>Contraseña<input className={styles.input} type="password" autoComplete="current-password" maxLength={200} value={password} onChange={(event) => setPassword(event.target.value)} required /></label>
-        <button className={cx(styles.button, styles.buttonPrimary, styles.buttonWide, styles.buttonBig)} type="submit" disabled={busy || !online}>{busy && <SpinnerIcon className={styles.spin} />}{busy ? "Ingresando…" : "Ingresar"}</button>
-      </form>
-      <p className={styles.reassure}>La sesión queda protegida en este dispositivo por hasta 8 horas. Si olvidaste la contraseña, pedile al administrador del shopping que restablezca el acceso.</p>
-    </div>
-  </main>;
+  if (!session) return <Login online={online} notice={loginNotice} onSignedIn={(data) => { setLoginNotice(""); setScreen("validate"); setFlow({ step: "idle" }); setSession(data); }} />;
 
-  const scanDisabled = !online || busy;
+  const { merchant } = session;
+  const typed = typedLength(code);
+  const go = (target: Screen) => { setFlow({ step: "idle" }); setScreen(target); setSignOutAsk(false); setPasswordResult(null); };
+  const offlineBar = !online && <div className={styles.offlineBar} role="status"><WifiOffIcon /><span><strong>Sin conexión.</strong> No se puede validar ni confirmar entregas hasta que vuelva internet.</span></div>;
 
-  return <div className={styles.page} style={brandStyle} data-shopping={shopping}>
-    <header className={styles.header}><div className={styles.headerInner}><span className={styles.brand}><span className={styles.brandMark} aria-hidden="true">✳</span><span className={styles.brandName}>Navidad Mágica</span></span>{connection}</div></header>
-    <div className={styles.shell} data-bar={view === "confirm" || view === "result"}>
+  return <div className={styles.page}>
+    <header className={styles.header}><div className={styles.headerInner}>
+      <span className={styles.mark} aria-hidden="true"><StarIcon /></span>
+      <p className={styles.who}><strong>{merchant.name}</strong><span>{merchant.shopping.name}</span></p>
+      {!inFlow && <nav className={styles.nav} aria-label="Secciones del portal">
+        <button type="button" aria-current={screen === "validate" ? "page" : undefined} onClick={() => go("validate")}><ScanIcon />Validar</button>
+        <button type="button" aria-current={screen === "history" ? "page" : undefined} onClick={() => go("history")}><ListIcon />Historial</button>
+        <button type="button" aria-current={screen === "account" ? "page" : undefined} onClick={() => go("account")}><UserIcon />Cuenta</button>
+      </nav>}
+    </div></header>
+
+    <main className={styles.shell} data-flow={inFlow} data-wide={view === "validate"}>
       {offlineBar}
 
-      {view === "validate" && <div className={styles.stack}>
-        <section className={styles.identity} aria-labelledby="merchant-title">
-          <p className={styles.shopping}>{session.merchant.shopping.name}</p>
-          <h1 id="merchant-title" ref={headingRef} tabIndex={-1} className={cx(styles.title, styles.focusTarget)}>{session.merchant.name}</h1>
-          <p className={styles.account}><span>Cuenta {session.user.name}</span><button className={styles.textButton} type="button" disabled={busy} onClick={() => void signOut()}><LogoutIcon width={16} height={16} />Cerrar sesión</button></p>
+      {view === "validate" && <div className={styles.home}>
+        <section className={styles.validate} aria-labelledby="validate-title">
+          <h1 id="validate-title" ref={headingRef} tabIndex={-1} className={styles.screenTitle}>Validar premio</h1>
+          <button className={styles.scanButton} type="button" onClick={() => { setCodeError(""); setFlow({ step: "scan" }); }}><ScanIcon />Escanear QR</button>
+
+          <form className={styles.codeForm} onSubmit={submitTyped} noValidate>
+            <label className={styles.codeLabel} htmlFor="coupon-code">O escribí el código del cupón</label>
+            <input ref={codeInputRef} id="coupon-code" className={cx(styles.input, styles.codeInput)} type="text" inputMode="text" enterKeyHint="go" autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} maxLength={40}
+              placeholder="ABCD-EFGH-JKLM-NPQR" value={code} aria-invalid={Boolean(codeError)} aria-describedby="code-help" onChange={onCodeChange} onPaste={onCodePaste} />
+            <p id="code-help" className={styles.codeHelp} data-error={Boolean(codeError)} role={codeError ? "alert" : undefined}>
+              {codeError ? codeError
+                : hasConfusableChars(code) ? "Ojo: los códigos nunca llevan 0, 1, I ni O. Fijate bien en esa letra."
+                  : typed > 0 && typed < CODE_LENGTH ? `${typed} de ${CODE_LENGTH} caracteres`
+                    : typed === CODE_LENGTH ? "Código completo."
+                      : "Son 16 letras y números. Los guiones se ponen solos."}
+            </p>
+            <button className={cx(styles.button, typed === CODE_LENGTH ? styles.buttonPrimary : styles.buttonSecondary)} type="submit"><KeyboardIcon />Validar código</button>
+          </form>
         </section>
 
-        <div className={styles.todayRow}>
-          <p><span className={styles.todayCount}>{todayCount}</span>Canjes de hoy</p>
-          <button className={styles.textButton} type="button" onClick={() => setScreen("history")}>Ver canjes</button>
-        </div>
-
-        <div className={styles.actions}>
-        {error && <Notice kind="error">{error}</Notice>}
-        {notice && <Notice kind="success">{notice}</Notice>}
-
-        <button className={styles.scanButton} type="button" disabled={scanDisabled} onClick={() => { setError(""); setScannerOpen(true); }}><ScanIcon />Escanear QR</button>
-        <button className={styles.manualToggle} type="button" aria-expanded={manualOpen} aria-controls="manual-form" disabled={busy} onClick={() => { setError(""); setManualOpen((open) => !open); }}><KeyboardIcon width={22} height={22} />Ingresar código manualmente</button>
-
-        {manualOpen && <form id="manual-form" className={styles.manualForm} onSubmit={(event) => { event.preventDefault(); void lookup(); }} noValidate>
-          <label className={styles.field} htmlFor="manual-code">Código del cupón</label>
-          <input ref={codeInputRef} id="manual-code" className={cx(styles.input, styles.codeInput)} type="text" inputMode="text" enterKeyHint="go" autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} maxLength={48} placeholder="ABCD-EFGH-JKLM-NPQR" value={code} aria-invalid={Boolean(codeError)} aria-describedby={codeError ? "code-error" : "code-hint"} onChange={(event) => { setCode(event.target.value.toUpperCase()); setCodeError(""); setError(""); }} />
-          {codeError ? <p id="code-error" className={styles.hint} style={{ color: "var(--state-danger-ink)", fontWeight: 600 }} role="alert">{codeError}</p> : <small id="code-hint" className={styles.hint}>Podés escribirlo con o sin guiones ni espacios.</small>}
-          <button className={cx(styles.button, styles.buttonPrimary, styles.buttonWide)} type="submit" disabled={busy || !online}>{busy && <SpinnerIcon className={styles.spin} />}{busy ? "Consultando al servidor…" : "Consultar cupón"}</button>
-        </form>}
-
-        <p className={styles.reassure}>Primero consultamos el premio. El canje solo se registra cuando lo confirmás.</p>
-        </div>
+        <section className={styles.today} aria-labelledby="today-title">
+          <div className={styles.todayHead}>
+            <h2 id="today-title">Entregas de hoy</h2>
+            <p className={styles.todayCount} aria-live="polite">{todayCount === null ? "…" : plural(todayCount, "premio", "premios")}</p>
+          </div>
+          {todayRows.length > 0
+            ? <ul className={styles.rows}>{todayRows.slice(0, 4).map((row) => <li key={row.id} className={styles.row}><time dateTime={row.redeemedAt ?? undefined}>{timeOnly(row.redeemedAt)}</time><span className={styles.rowPrize}>{row.prize.name}</span><span className={styles.mono}>{row.maskedCode}</span></li>)}</ul>
+            : <p className={styles.todayEmpty}>{todayCount === null ? "Cargando…" : "Todavía no entregaste premios hoy. Cuando confirmes una entrega, aparece acá."}</p>}
+          <button className={styles.textButton} type="button" onClick={() => go("history")}>Ver historial completo</button>
+        </section>
       </div>}
 
-      {view === "scan" && <QrScanner onCode={handleQr} onClose={() => setScannerOpen(false)} onError={setError} />}
+      {view === "scan" && <QrScanner headingRef={headingRef} onCode={(value) => void validate(value, "scan")} onManual={() => reset(true)} onCancel={() => reset()} />}
 
-      {view === "confirm" && preview && <>
-        <section className={styles.ticket} aria-labelledby="confirm-title">
-          <p className={styles.ticketStatus}><ShieldIcon width={20} height={20} />Cupón válido para {session.merchant.name}</p>
-          <h1 id="confirm-title" ref={headingRef} tabIndex={-1} className={cx(styles.ticketPrize, styles.focusTarget)}>{preview.prize.name}</h1>
-          {preview.prize.description && <p className={styles.ticketText}>{preview.prize.description}</p>}
-          <div className={styles.ticketRule} aria-hidden="true" />
-          <dl className={styles.facts}>
-            <div><dt>Campaña</dt><dd>{preview.campaign}</dd></div>
-            <div><dt>Vence</dt><dd>{displayDate(preview.expiresAt)}</dd></div>
-            <div><dt>Cupón</dt><dd className={styles.mono}>{preview.maskedCode}</dd></div>
-          </dl>
-        </section>
-        {error && <Notice kind="error" title="No se confirmó el canje">{error}</Notice>}
-        <p className={styles.reassure}>Entregá el premio solo después de ver la confirmación del servidor.</p>
-        <div className={styles.actionBar}>
-          <button className={cx(styles.button, styles.buttonPrimary, styles.buttonWide, styles.buttonBig)} type="button" disabled={busy || !online} onClick={() => void redeem()}>{busy ? <SpinnerIcon className={styles.spin} /> : <CheckIcon />}{busy ? "Confirmando en el servidor…" : "Confirmar canje"}</button>
-          <button className={styles.textButton} style={{ justifyContent: "center", marginLeft: 0 }} type="button" disabled={busy} onClick={backToScanner}>Cancelar y volver al escáner</button>
-        </div>
-      </>}
-
-      {view === "result" && result && <>
-        <section className={styles.ticket} aria-labelledby="success-title" role="status">
-          <div className={styles.badgeOk}><CheckIcon /></div>
-          <h1 id="success-title" ref={headingRef} tabIndex={-1} className={cx(styles.ticketPrize, styles.focusTarget)}>Cupón canjeado correctamente</h1>
-          <p className={styles.ticketText}>{result.alreadyRedeemed ? "Este canje ya estaba confirmado por tu cuenta; no se duplicó." : "El servidor confirmó el canje. Ya podés entregar el premio."}</p>
-          <div className={styles.ticketRule} aria-hidden="true" />
-          <dl className={styles.facts}>
-            <div><dt>Premio</dt><dd>{result.prize.name}</dd></div>
-            <div><dt>Fecha y hora</dt><dd><time dateTime={result.redeemedAt}>{displayDate(result.redeemedAt)}</time></dd></div>
-            <div><dt>Cupón</dt><dd className={styles.mono}>{result.maskedCode || "••••-••••"}</dd></div>
-          </dl>
-        </section>
-        <div className={styles.actionBar}>
-          <button className={cx(styles.button, styles.buttonPrimary, styles.buttonWide, styles.buttonBig)} type="button" onClick={backToScanner}><ScanIcon />Validar otro cupón</button>
-        </div>
-      </>}
-
-      {view === "history" && <section aria-labelledby="history-title">
-        <h1 id="history-title" ref={headingRef} tabIndex={-1} className={cx(styles.sectionTitle, styles.focusTarget)}>Historial de canjes</h1>
-        <p className={styles.hint}>Solo canjes confirmados por {session.merchant.name}.</p>
-        <div className={styles.historyControls}><label htmlFor="history-range" className={styles.field}>Período</label><select id="history-range" className={styles.select} value={range} onChange={(event) => setRange(event.target.value as Range)}><option value="all">Todos</option><option value="week">Últimos 7 días</option><option value="today">Hoy</option></select></div>
-        {historyError && <Notice kind="error">{historyError} <button type="button" className={styles.textButton} onClick={() => void loadHistory(range)}>Reintentar</button></Notice>}
-        {historyBusy && !history.length ? <div role="status" aria-label="Cargando canjes" style={{ display: "grid", gap: 10 }}><div className={styles.skeleton} /><div className={styles.skeleton} /><div className={styles.skeleton} /></div>
-          : !history.length ? <div className={styles.empty}><strong>Todavía no hay canjes en este período</strong>Los canjes que confirmes en este local van a aparecer acá.</div>
-            : <ul className={styles.historyList}>{history.map((item) => <li className={styles.historyItem} key={item.id}>
-              <div className={styles.historyTop}><span className={styles.historyPrize}>{item.prize.name}</span><span className={styles.chip}><CheckIcon />Confirmado</span></div>
-              <time className={styles.historyMeta} dateTime={item.redeemedAt ?? undefined}>{displayDate(item.redeemedAt)}</time>
-              <span className={styles.historyMeta}>Cupón <span className={styles.mono}>{item.maskedCode}</span> · {item.redeemedBy?.name ?? "Cuenta de comercio"}</span>
-            </li>)}</ul>}
+      {flow.step === "checking" && <section className={styles.checking} role="status">
+        <SpinnerIcon className={styles.spin} />
+        <h1 ref={headingRef} tabIndex={-1} className={styles.screenTitle}>Validando…</h1>
+        <p className={styles.mono}>{flow.code}</p>
       </section>}
 
-      {view === "security" && <section aria-labelledby="security-title">
-        <h1 id="security-title" ref={headingRef} tabIndex={-1} className={cx(styles.sectionTitle, styles.focusTarget)}>Seguridad</h1>
+      {flow.step === "valid" && <section className={styles.result} aria-labelledby="result-title">
+        <div className={styles.verdict} data-tone="valid" role="status">
+          <p className={styles.verdictAction}><span className={styles.verdictIcon}><CheckIcon /></span>Válido</p>
+          <h1 id="result-title" ref={headingRef} tabIndex={-1} className={styles.verdictTitle}><span className={styles.verdictLabel}>Entregá: </span>{flow.preview.prize.name}</h1>
+          {flow.preview.participant?.firstName && <p className={styles.verdictFor}>Para {flow.preview.participant.firstName}</p>}
+        </div>
+        <div className={styles.detail}>
+          {flow.preview.prize.description && <p>{flow.preview.prize.description}</p>}
+          <p className={styles.detailMeta}>Cupón <span className={styles.mono}>{flow.preview.maskedCode}</span>. Vence {whenText(flow.preview.expiresAt)}.</p>
+        </div>
+        {confirmError && <Notice kind="error" title="Todavía no quedó registrada">{confirmError}</Notice>}
+        <div className={styles.actionBar}>
+          <button className={cx(styles.button, styles.buttonConfirm, styles.buttonBig)} type="button" disabled={confirming} onClick={() => void confirmDelivery()}>{confirming ? <SpinnerIcon className={styles.spin} /> : <CheckIcon />}{confirming ? "Registrando entrega…" : "Confirmar entrega"}</button>
+          <p className={styles.actionNote}>Tocá el botón al darle el premio. Si no lo confirmás, el cupón sigue sin usar.</p>
+          <button className={cx(styles.button, styles.buttonQuiet)} type="button" disabled={confirming} onClick={() => reset()}>Cancelar, no lo entrego</button>
+        </div>
+      </section>}
+
+      {flow.step === "done" && <section className={styles.result} aria-labelledby="result-title">
+        <div className={styles.verdict} data-tone="done" role="status">
+          <span className={styles.seal} aria-hidden="true"><CheckIcon /></span>
+          <h1 id="result-title" ref={headingRef} tabIndex={-1} className={styles.verdictTitle}>Entrega registrada</h1>
+          <p className={styles.verdictFor}>{flow.result.prize.name}{flow.firstName ? `, para ${flow.firstName}` : ""}</p>
+          <p className={styles.verdictMeta}>{flow.result.alreadyRedeemed ? "Ya estaba registrada por tu local; no se duplicó. " : ""}<time dateTime={flow.result.redeemedAt}>{whenText(flow.result.redeemedAt).replace(/^./, (letter) => letter.toUpperCase())}</time>. Este cupón ya no se puede volver a usar.</p>
+        </div>
+        <div className={styles.actionBar}>
+          <button className={cx(styles.button, styles.buttonPrimary, styles.buttonBig)} type="button" onClick={() => reset()}><ScanIcon />Validar otro</button>
+        </div>
+      </section>}
+
+      {flow.step === "rejected" && <section className={styles.result} aria-labelledby="result-title">
+        <div className={styles.verdict} data-tone={flow.rejection.tone} role="alert">
+          <p className={styles.verdictAction}><span className={styles.verdictIcon}>{flow.rejection.tone === "stop" ? <CloseIcon /> : flow.rejection.tone === "check" ? <AlertIcon /> : flow.rejection.title === "Sin conexión" ? <WifiOffIcon /> : <ClockIcon />}</span>{flow.rejection.action}</p>
+          <h1 id="result-title" ref={headingRef} tabIndex={-1} className={styles.verdictTitle}>{flow.rejection.title}</h1>
+        </div>
+        <div className={styles.detail}>
+          {flow.rejection.lines.map((line) => <p key={line}>{line}</p>)}
+          {flow.rejection.typedCode && <p className={styles.typedCode}><span>Código ingresado</span><span className={styles.mono}>{flow.rejection.typedCode}</span></p>}
+        </div>
+        <div className={styles.actionBar}>
+          {flow.rejection.retry && <button className={cx(styles.button, styles.buttonPrimary, styles.buttonBig)} type="button" onClick={() => void validate(flow.code, "typed")}>Reintentar</button>}
+          {flow.rejection.fix && <button className={cx(styles.button, styles.buttonPrimary, styles.buttonBig)} type="button" onClick={() => fixCode(flow.code)}><KeyboardIcon />{flow.code ? "Corregir el código" : "Escribir el código"}</button>}
+          {flow.rejection.fix && <button className={cx(styles.button, styles.buttonSecondary)} type="button" onClick={() => setFlow({ step: "scan" })}><ScanIcon />Escanear de nuevo</button>}
+          <button className={cx(styles.button, flow.rejection.retry || flow.rejection.fix ? styles.buttonQuiet : cx(styles.buttonPrimary, styles.buttonBig))} type="button" onClick={() => reset()}>{flow.rejection.retry || flow.rejection.fix ? "Validar otro cupón" : <><ScanIcon />Validar otro</>}</button>
+        </div>
+      </section>}
+
+      {view === "history" && <section aria-labelledby="history-title">
+        <h1 id="history-title" ref={headingRef} tabIndex={-1} className={styles.screenTitle}>Historial de entregas</h1>
+        <p className={styles.lead}>Premios que confirmó {merchant.name}.</p>
+        <div className={styles.segmented} role="group" aria-label="Período">
+          {([["today", "Hoy"], ["week", "7 días"], ["all", "Todo"]] as const).map(([value, label]) => <button key={value} type="button" aria-pressed={range === value} onClick={() => setRange(value)}>{label}</button>)}
+        </div>
+        {historyError && <Notice kind="error">{historyError} <button type="button" className={styles.textButton} onClick={() => void loadHistory(range)}>Reintentar</button></Notice>}
+        {!history && historyBusy ? <div role="status" aria-label="Cargando entregas" className={styles.skeletons}><div className={styles.skeleton} /><div className={styles.skeleton} /><div className={styles.skeleton} /></div>
+          : history && <>
+            <p className={styles.historyCount} role="status" data-busy={historyBusy}><strong>{plural(history.total, "entrega", "entregas")}</strong> {range === "today" ? "hoy" : range === "week" ? "en los últimos 7 días" : "en total"}{history.total > history.rows.length ? `. Se muestran las últimas ${history.rows.length}.` : ""}</p>
+            {history.rows.length === 0
+              ? <div className={styles.empty}><strong>Sin entregas en este período</strong>Cuando confirmes un premio en este local, aparece acá.</div>
+              : <ul className={styles.rows} data-full="true">{history.rows.map((row, index) => {
+                const heading = range !== "today" && dayKeyOf(row.redeemedAt) !== dayKeyOf(history.rows[index - 1]?.redeemedAt ?? null) ? dayLabel(row.redeemedAt) : "";
+                return <li key={row.id} className={styles.row}>
+                  {heading && <span className={styles.rowDay}>{heading}</span>}
+                  <time dateTime={row.redeemedAt ?? undefined}>{timeOnly(row.redeemedAt)}</time><span className={styles.rowPrize}>{row.prize.name}</span><span className={styles.mono}>{row.maskedCode}</span>
+                </li>;
+              })}</ul>}
+          </>}
+      </section>}
+
+      {view === "account" && <section aria-labelledby="account-title">
+        <h1 id="account-title" ref={headingRef} tabIndex={-1} className={styles.screenTitle}>Cuenta</h1>
         <div className={styles.card}>
-          <h2>Tu sesión</h2>
-          <p>Usa una cookie segura y se cierra a las 8 horas. El administrador puede suspender el acceso o generar una contraseña temporal.</p>
-          <button className={cx(styles.button, styles.buttonSecondary, styles.buttonWide)} type="button" disabled={busy} onClick={() => void signOut()}><LogoutIcon />Cerrar sesión</button>
+          <p className={styles.accountShop}><StoreIcon /><span><strong>{merchant.name}</strong>{merchant.shopping.name}</span></p>
+          <p className={styles.hint}>Sesión iniciada como {session.user.name}. Si este no es tu local, cerrá la sesión y avisale al shopping.</p>
         </div>
         <div className={styles.card}>
-          <details className={styles.passwordDisclosure}>
-            <summary>Cambiar contraseña</summary>
+          <details className={styles.disclosure}>
+            <summary>Cambiar la contraseña</summary>
             <form className={styles.form} onSubmit={changePassword}>
-              <label className={styles.field}>Contraseña actual<input className={styles.input} type="password" autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} minLength={1} maxLength={200} required /></label>
-              <label className={styles.field}>Nueva contraseña<input className={styles.input} type="password" autoComplete="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} minLength={12} maxLength={200} aria-describedby="password-hint" required /><small id="password-hint">Usá al menos 12 caracteres. No la compartas por este portal.</small></label>
-              {error && <Notice kind="error">{error}</Notice>}
-              <button className={cx(styles.button, styles.buttonPrimary, styles.buttonWide)} type="submit" disabled={passwordBusy}>{passwordBusy && <SpinnerIcon className={styles.spin} />}{passwordBusy ? "Actualizando…" : "Guardar contraseña"}</button>
-              {passwordChanged && <Notice kind="success">{notice}</Notice>}
+              <PasswordField label="Contraseña actual" value={currentPassword} onChange={setCurrentPassword} autoComplete="current-password" />
+              <PasswordField label="Contraseña nueva" value={newPassword} onChange={setNewPassword} autoComplete="new-password" minLength={12} hint="Al menos 12 caracteres. Anotala en un lugar seguro del local." />
+              {passwordResult && <Notice kind={passwordResult.ok ? "success" : "error"}>{passwordResult.text}</Notice>}
+              <button className={cx(styles.button, styles.buttonSecondary)} type="submit" disabled={passwordBusy}>{passwordBusy && <SpinnerIcon className={styles.spin} />}{passwordBusy ? "Guardando…" : "Guardar contraseña nueva"}</button>
             </form>
           </details>
         </div>
+        <div className={styles.card}>
+          {signOutAsk
+            ? <div role="alertdialog" aria-labelledby="signout-q" aria-describedby="signout-d">
+              <p id="signout-q" className={styles.cardQuestion}>¿Cerrar la sesión en este dispositivo?</p>
+              <p id="signout-d" className={styles.hint}>Para volver a validar premios vas a necesitar el correo y la contraseña del local.</p>
+              <div className={styles.pair}>
+                <button className={cx(styles.button, styles.buttonSecondary)} type="button" disabled={signingOut} onClick={() => setSignOutAsk(false)}>Seguir conectado</button>
+                <button className={cx(styles.button, styles.buttonDanger)} type="button" disabled={signingOut} onClick={() => void signOut()}>{signingOut ? <SpinnerIcon className={styles.spin} /> : <LogoutIcon />}Cerrar sesión</button>
+              </div>
+            </div>
+            : <button className={cx(styles.button, styles.buttonQuiet)} type="button" onClick={() => setSignOutAsk(true)}><LogoutIcon />Cerrar sesión</button>}
+        </div>
       </section>}
-    </div>
-
-    {!focusedFlow && <nav className={styles.nav} aria-label="Portal de comercios">
-      <button type="button" aria-current={screen === "validate" ? "page" : undefined} onClick={() => { setScreen("validate"); setError(""); }}><ScanIcon />Validar</button>
-      <button type="button" aria-current={screen === "history" ? "page" : undefined} onClick={() => { setScreen("history"); setError(""); }}><ListIcon />Historial</button>
-      <button type="button" aria-current={screen === "security" ? "page" : undefined} onClick={() => { setScreen("security"); setError(""); }}><ShieldIcon />Seguridad</button>
-    </nav>}
+    </main>
   </div>;
 }

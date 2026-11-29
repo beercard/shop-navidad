@@ -95,7 +95,7 @@ export function CouponWallet({ shopping, refreshKey }: { shopping: ShoppingBrand
             <li key={coupon.id} className="cw-card" data-state={coupon.state}>
               <div className="cw-top">
                 <div className="cw-heading-group">
-                  <span className="cw-pass-kicker">PASE DIGITAL{titleMeta.isDemo ? ' · DEMO' : ''}</span>
+                  <span className="cw-pass-kicker">{titleMeta.isDemo ? ' · DEMO' : ''}</span>
                   <h4>{titleMeta.title}</h4>
                 </div>
                 <span className="cw-chip" data-state={coupon.state}><svg {...icon}><path d={meta.path} /></svg>{meta.label}</span>

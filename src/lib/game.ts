@@ -10,12 +10,43 @@ export type GameErrorCode =
   | 'CARD_INACTIVE'
   | 'CAMPAIGN_CLOSED'
   | 'ALREADY_PARTICIPATED'
+  | 'REGISTRATION_REQUIRED'
   | 'RETRY_TRANSACTION';
 
 export class GameError extends Error {
   constructor(public code: GameErrorCode, message: string, public status = 409) {
     super(message);
   }
+}
+
+const ARGENTINA_UTC_OFFSET_MS = 3 * 60 * 60_000;
+
+/** Inicio del día en curso en Argentina (UTC-3, sin horario de verano), como instante UTC. */
+export function startOfArgentinaDay(now: Date): Date {
+  const local = new Date(now.getTime() - ARGENTINA_UTC_OFFSET_MS);
+  return new Date(
+    Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) + ARGENTINA_UTC_OFFSET_MS,
+  );
+}
+
+function settingsRecord(settings: unknown): Record<string, unknown> {
+  return settings && typeof settings === 'object' && !Array.isArray(settings)
+    ? (settings as Record<string, unknown>)
+    : {};
+}
+
+/**
+ * Tope de premios instantáneos por persona en la campaña (`settings.maxPrizesPerPerson`).
+ * Devuelve null cuando no hay tope. Si la clave no existe, las campañas demo (`settings.demo === true`)
+ * y las de QA (slug `qa-…`) conservan el tope histórico de 1; el resto no tiene tope.
+ */
+export function maxPrizesPerPerson(campaign: { slug: string; settings: unknown }): number | null {
+  const settings = settingsRecord(campaign.settings);
+  if (!('maxPrizesPerPerson' in settings) || settings.maxPrizesPerPerson == null) {
+    return settings.demo === true || campaign.slug.startsWith('qa-') ? 1 : null;
+  }
+  const cap = Number(settings.maxPrizesPerPerson);
+  return Number.isInteger(cap) && cap > 0 ? cap : null;
 }
 
 type Existing = Participation & {
@@ -30,6 +61,7 @@ async function existingResult(
   campaignId: string,
   campaignSettings: unknown,
   activeCardPublicIds: string[],
+  prizeCap: number | null,
   options?: { duplicateRejected?: boolean; idempotentReplay?: boolean },
 ) {
   const progress = await readCollectionProgress(participantId, campaignId, tx);
@@ -41,14 +73,17 @@ async function existingResult(
     activeCardPublicIds,
     collectedPublicIds: progress.cardIds,
   });
-  const priorCampaignWin = await tx.participation.findFirst({
+  const campaignWins = await tx.participation.findMany({
     where: {
       participantId,
       campaignId,
       OR: [{ status: { in: ['WON', 'REDEEMED'] } }, { prizeId: { not: null } }],
     },
     include: { prize: { select: { id: true, name: true } } },
+    orderBy: { createdAt: 'asc' },
   });
+  const priorCampaignWin = campaignWins[0];
+  const prizeCapReached = prizeCap !== null && campaignWins.length >= prizeCap;
   const canShowCode =
     existing.status === 'WON' &&
     existing.redeemCode?.status === 'ISSUED' &&
@@ -71,7 +106,7 @@ async function existingResult(
     alreadyParticipated: true,
     duplicateRejected: Boolean(options?.duplicateRejected),
     idempotentReplay: Boolean(options?.idempotentReplay),
-    instantPrizeLimitReached: Boolean(priorCampaignWin && existing.status === 'NO_PRIZE'),
+    instantPrizeLimitReached: prizeCapReached && existing.status === 'NO_PRIZE',
     priorInstantPrize: priorCampaignWin?.prize
       ? { id: priorCampaignWin.prize.id, name: priorCampaignWin.prize.name }
       : undefined,
@@ -83,7 +118,8 @@ async function existingResult(
  * 1. Valida shopping, cartel/ubicación activa y vigencia de campaña.
  * 2. Serializa las operaciones por participante (SELECT ... FOR UPDATE dentro de transacción Serializable).
  * 3. Regla 1: Una jugada por (campaña + participante + cartel). Escaneos repetidos devuelven el resultado previo sin duplicar jugadas ni participaciones de sorteo.
- * 4. Regla 2: Máximo un premio instantáneo por (campaña + participante), incluso ante solicitudes simultáneas en distintos carteles.
+ * 4. Regla 2: Se puede ganar en cada cartel. Límites: registro obligatorio si `settings.requireRegistration`, tope opcional de premios
+ *    por persona (`settings.maxPrizesPerPerson`), `maxPerPerson` por premio y `dailyLimit` por premio (día de Argentina).
  * 5. Regla 3: Cada cartel distinto válido suma una participación única y auditable para el sorteo final.
  */
 export async function playCard(input: {
@@ -153,6 +189,12 @@ export async function playCard(input: {
           // Bloqueo de fila por participante para serializar solicitudes concurrentes (mismo cartel o dos carteles distintos a la vez).
           await tx.$queryRaw`SELECT id FROM "participants" WHERE id = ${participant.id} FOR UPDATE`;
 
+          // Registro obligatorio: sin DNI cargado no se puede jugar (la transacción se revierte, no queda fila anónima).
+          if (settingsRecord(campaign.settings).requireRegistration === true && !participant.dniHash) {
+            throw new GameError('REGISTRATION_REQUIRED', 'Completá tus datos para participar.', 403);
+          }
+          const prizeCap = maxPrizesPerPerson(campaign);
+
           const activeCardsRows = await tx.card.findMany({
             where: {
               campaignId: campaign.id,
@@ -170,7 +212,7 @@ export async function playCard(input: {
             include: { prize: true, redeemCode: { select: { codeEncrypted: true, expiresAt: true, status: true } } },
           });
           if (priorByKey) {
-            return existingResult(tx, priorByKey, participant.id, campaign.id, campaign.settings, activeCardPublicIds, { idempotentReplay: true });
+            return existingResult(tx, priorByKey, participant.id, campaign.id, campaign.settings, activeCardPublicIds, prizeCap, { idempotentReplay: true });
           }
 
           const priorCard = await tx.participation.findUnique({
@@ -194,19 +236,25 @@ export async function playCard(input: {
                 metadata: { publicId: card.publicId },
               },
             });
-            return existingResult(tx, priorCard, participant.id, campaign.id, campaign.settings, activeCardPublicIds, { duplicateRejected: true });
+            return existingResult(tx, priorCard, participant.id, campaign.id, campaign.settings, activeCardPublicIds, prizeCap, { duplicateRejected: true });
           }
 
-          // REGLA 2: Un solo premio instantáneo como máximo por participante y campaña.
-          const priorCampaignWin = await tx.participation.findFirst({
+          // REGLA 2: se puede ganar en cada cartel, con tope opcional de premios por persona en la campaña.
+          const campaignWins = await tx.participation.findMany({
             where: {
               participantId: participant.id,
               campaignId: campaign.id,
               OR: [{ status: { in: ['WON', 'REDEEMED'] } }, { prizeId: { not: null } }],
             },
             include: { prize: { select: { id: true, name: true } } },
+            orderBy: { createdAt: 'asc' },
           });
-          const alreadyWonInCampaign = Boolean(priorCampaignWin);
+          const priorCampaignWin = campaignWins[0];
+          const alreadyWonInCampaign = prizeCap !== null && campaignWins.length >= prizeCap;
+          const winsByPrize = new Map<string, number>();
+          for (const win of campaignWins) {
+            if (win.prizeId) winsByPrize.set(win.prizeId, (winsByPrize.get(win.prizeId) ?? 0) + 1);
+          }
 
           let selected: Prize | undefined;
           if (!alreadyWonInCampaign) {
@@ -222,9 +270,25 @@ export async function playCard(input: {
                 ],
               },
             });
+            // Tope diario por premio: entregas de hoy (día de Argentina) de los premios que tienen `dailyLimit`.
+            const dailyLimited = candidates.filter((prize) => prize.dailyLimit !== null).map((prize) => prize.id);
+            const awardedToday = new Map<string, number>();
+            if (dailyLimited.length) {
+              const rows = await tx.participation.groupBy({
+                by: ['prizeId'],
+                where: { prizeId: { in: dailyLimited }, createdAt: { gte: startOfArgentinaDay(now) } },
+                _count: { _all: true },
+              });
+              for (const row of rows) {
+                if (row.prizeId) awardedToday.set(row.prizeId, row._count._all);
+              }
+            }
             const eligible: typeof candidates = [];
             for (const prize of candidates) {
-              if (prize.maxPerPerson > 0) eligible.push(prize);
+              // Tope por persona de este premio en particular.
+              if ((winsByPrize.get(prize.id) ?? 0) >= prize.maxPerPerson) continue;
+              if (prize.dailyLimit !== null && (awardedToday.get(prize.id) ?? 0) >= prize.dailyLimit) continue;
+              eligible.push(prize);
             }
             const pool = [...eligible];
             while (pool.length && !selected) {
@@ -245,7 +309,7 @@ export async function playCard(input: {
                 shoppingId: shopping.id,
                 cardId: card.id,
                 participantId: participant.id,
-                metadata: { priorPrizeId: priorCampaignWin?.prize?.id ?? null },
+                metadata: { priorPrizeId: priorCampaignWin?.prize?.id ?? null, maxPrizesPerPerson: prizeCap },
               },
             });
           }

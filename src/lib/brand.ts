@@ -4,7 +4,13 @@
  * Official logo files were not present in the repository at audit time.
  */
 
-export type ShoppingBrandId = "centenario" | "uniplaza";
+export type ShoppingBrandId = "centenario" | "uniplaza" | "sarmiento";
+
+export const SHOPPING_IDS: ShoppingBrandId[] = ["centenario", "uniplaza", "sarmiento"];
+
+export function isShoppingId(value: string): value is ShoppingBrandId {
+  return (SHOPPING_IDS as string[]).includes(value);
+}
 
 export type BrandTheme = {
   id: ShoppingBrandId;
@@ -50,7 +56,7 @@ export type BrandTheme = {
     /** Use approved shopping photography when supplied; null avoids fake brand assets. */
     heroImage: string | null;
     /** Christmas accents belong to the shared campaign, not the corporate logo. */
-    seasonalMotif: "star-and-ribbon" | "open-air-lights";
+    seasonalMotif: "star-and-ribbon" | "open-air-lights" | "gift-box";
     tone: string;
     /** Campaign-specific art direction tokens. These are approximations, not official brand colors. */
     palette: {
@@ -207,6 +213,66 @@ export const shoppingBrands: Record<ShoppingBrandId, BrandTheme> = {
       prizeTitle: "Premios para",
       prizeEmphasis: "lo que amás.",
       prizeDescription: "La disponibilidad corresponde a la campaña activa de UniPlaza Shopping.",
+    },
+  },
+  sarmiento: {
+    id: "sarmiento",
+    name: "Sarmiento Shopping",
+    shortName: "Sarmiento",
+    logo: {
+      src: "/brand/sarmiento-logo.png",
+      lightSrc: null,
+      alt: "Sarmiento Shopping",
+      wordmark: "Sarmiento Shopping",
+    },
+    fonts: {
+      display: 'var(--font-poppins), "Poppins", Arial, sans-serif',
+      body: 'var(--font-poppins), "Poppins", Arial, sans-serif',
+      utility: 'var(--font-dm-mono), "DM Mono", ui-monospace, monospace',
+    },
+    colors: {
+      primary: "#E4156F",
+      primaryStrong: "#B40E56",
+      accent: "#0F9B77",
+      accentSoft: "#FDE8F1",
+      surface: "#FBF7F9",
+      surfaceRaised: "#FFFFFF",
+      text: "#33202B",
+      textMuted: "#6B5661",
+      border: "#EBDDE4",
+      focus: "#0B7FC1",
+      success: "#0F8A63",
+      danger: "#B3261E",
+      onPrimary: "#FFFFFF",
+    },
+    shape: {
+      radiusSmall: "0.375rem",
+      radiusCard: "1rem",
+      radiusPill: "999px",
+      shadowCard: "0 14px 38px rgb(120 16 66 / 10%)",
+      shadowPopover: "0 22px 60px rgb(80 10 44 / 20%)",
+      contentMax: "80rem",
+    },
+    campaign: {
+      heroImage: null,
+      seasonalMotif: "gift-box",
+      tone: "Alegre y colorido: el shopping del Chaco, para crear juntos los mejores momentos.",
+      palette: { deep: "#3A0A24", field: "#5B1038", fieldRaised: "#FFFFFF", accent: "#E4156F", accentStrong: "#B40E56", festive: "#FFD23F", soft: "#FDE8F1", line: "#F3B6D0", ink: "#33202B", wheelA: "#E4156F", wheelB: "#0F9B77" },
+    },
+    experience: {
+      navInstructions: "Cómo jugar",
+      navPrizes: "Premios",
+      heroEyebrow: "NAVIDAD EN SARMIENTO",
+      heroTitle: "Esta Navidad,",
+      heroEmphasis: "regalate Sarmiento.",
+      heroMessage: "Cines, comidas, juegos y tus marcas preferidas. Encontrá las esferas con deseos, hacé tu toque y llevate un premio.",
+      primaryAction: "Encontré una esfera",
+      howTitle: "Encontrá, tocá",
+      howEmphasis: "y ganá.",
+      howDescription: "Recorré Sarmiento Shopping, escaneá cada esfera y participá por premios de esta campaña.",
+      prizeTitle: "Premios para",
+      prizeEmphasis: "regalar y regalarte.",
+      prizeDescription: "La disponibilidad corresponde a la campaña activa de Sarmiento Shopping.",
     },
   },
 };

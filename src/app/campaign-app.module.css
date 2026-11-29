@@ -2941,3 +2941,432 @@
 .notifyButton{border:0;background:var(--brand-accent,#b94f43);color:#fff}
 .notifyButton:disabled{opacity:.6}
 .notifyButtonSecondary{border:2px solid var(--brand-primary,#315d4b);background:transparent;color:var(--brand-primary,#315d4b)}
+
+/* =========================================================================
+   TOQUE NAVIDEÑO — capa de campaña compartida por los tres shoppings.
+   Rojo, dorado y estrellas como en el cartel impreso; el logo y los acentos
+   siguen siendo los de cada shopping (tokens --brand-*).
+   ========================================================================= */
+.stage {
+  --xmas-red: #c1121f;
+  --xmas-red-deep: #8e0b16;
+  --xmas-red-bright: #d81b24;
+  --xmas-gold: #c39a5b;
+  --xmas-gold-light: #ecd3a2;
+  --xmas-cream: #f6f3ec;
+}
+
+.stage[data-shopping="sarmiento"] {
+  --stage-bg: #2a0719;
+}
+
+.stage[data-shopping="sarmiento"] .app {
+  background: #fbf6f8;
+}
+
+.stage[data-shopping="sarmiento"] .topbar {
+  min-height: 72px;
+  background: rgb(255 255 255 / 94%);
+  border-bottom-color: rgb(228 21 111 / 14%);
+}
+
+.xmasHome {
+  display: grid;
+  gap: 14px;
+  padding: 14px 14px 8px;
+}
+
+.xmasHero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 92px 20px 22px;
+  border-radius: 22px;
+  color: #fff;
+  text-align: center;
+  background:
+    radial-gradient(120% 80% at 80% 0%, rgb(255 190 120 / 22%), transparent 55%),
+    linear-gradient(160deg, var(--xmas-red-deep) 0%, var(--xmas-red) 46%, var(--xmas-red-bright) 100%);
+  box-shadow: 0 18px 40px rgb(142 11 22 / 28%);
+}
+
+.xmasSky {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -1;
+  width: 100%;
+  height: 190px;
+  color: var(--xmas-gold-light);
+  pointer-events: none;
+}
+
+.xmasTitle {
+  margin: 0;
+  display: grid;
+  justify-items: center;
+  line-height: 1;
+}
+
+.xmasTitleLead {
+  font: 600 clamp(20px, 6.2vw, 26px)/1.1 var(--brand-font-body, system-ui, sans-serif);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.xmasTitleWord {
+  margin-top: 2px;
+  font: italic 700 clamp(50px, 16.5vw, 72px)/0.98 var(--font-playfair), "Playfair Display", Georgia, serif;
+  letter-spacing: -0.02em;
+  color: var(--xmas-gold-light);
+  text-shadow: 0 2px 0 rgb(90 6 14 / 45%), 0 10px 26px rgb(60 4 10 / 35%);
+}
+
+.xmasHeroText {
+  max-width: 30ch;
+  margin: 14px auto 0;
+  font-size: 15.5px;
+  line-height: 1.45;
+  color: rgb(255 255 255 / 92%);
+}
+
+.xmasHeroText b {
+  color: #fff;
+  font-weight: 700;
+}
+
+.xmasHeroActions {
+  display: grid;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.xmasCta,
+.xmasGhost {
+  min-height: 52px;
+  border-radius: 999px;
+  font: 700 16px/1 var(--brand-font-body, system-ui, sans-serif);
+  cursor: pointer;
+  transition: transform 0.15s ease, background-color 0.15s ease;
+}
+
+.xmasCta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 0;
+  background: #fff;
+  color: var(--xmas-red-deep);
+  box-shadow: 0 10px 22px rgb(60 4 10 / 30%);
+}
+
+.xmasGhost {
+  border: 1.5px solid rgb(255 255 255 / 55%);
+  background: transparent;
+  color: #fff;
+}
+
+.xmasCta:active,
+.xmasGhost:active {
+  transform: scale(0.98);
+}
+
+.xmasCta:focus-visible,
+.xmasGhost:focus-visible {
+  outline: 3px solid var(--xmas-gold-light);
+  outline-offset: 3px;
+}
+
+.xmasHeroPlace {
+  margin: 14px 0 0;
+  font-size: 12.5px;
+  letter-spacing: 0.04em;
+  color: rgb(255 255 255 / 78%);
+}
+
+/* Panel de toques navideños */
+.toquesPanel {
+  padding: 18px 16px 16px;
+  border-radius: 20px;
+  background: #fff;
+  border: 1px solid rgb(0 0 0 / 7%);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 5%);
+}
+
+.toquesHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.toquesHeader h2 {
+  margin: 0;
+  font: 700 19px/1.2 var(--brand-font-display, Georgia, serif);
+  color: var(--brand-text);
+}
+
+.toquesCount {
+  flex: none;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--xmas-red);
+  color: #fff;
+  font: 700 13px/1 var(--brand-font-body, system-ui, sans-serif);
+  font-variant-numeric: tabular-nums;
+}
+
+.toquesBar {
+  height: 6px;
+  margin: 12px 0 14px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 8%);
+  overflow: hidden;
+}
+
+.toquesBar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--xmas-gold), var(--xmas-red));
+  transition: width 0.4s ease;
+}
+
+.toquesGrid {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px 6px;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+
+.toquesGrid:focus-visible {
+  outline: 3px solid var(--brand-focus, #9e5c2e);
+  outline-offset: 4px;
+  border-radius: 12px;
+}
+
+.toque {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.toqueBall {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  margin-top: 6px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 1.5px dashed rgb(0 0 0 / 22%);
+  background: var(--xmas-cream);
+  color: var(--brand-text-muted);
+  font: 700 15px/1 var(--brand-font-body, system-ui, sans-serif);
+}
+
+/* Capuchón de la esfera */
+.toqueBall::before {
+  content: "";
+  position: absolute;
+  top: -7px;
+  left: 50%;
+  width: 12px;
+  height: 7px;
+  transform: translateX(-50%);
+  border-radius: 3px 3px 0 0;
+  background: rgb(0 0 0 / 18%);
+}
+
+.toqueFound .toqueBall {
+  border: 0;
+  color: #fff;
+  background: radial-gradient(circle at 32% 28%, #ff6b74 0%, var(--xmas-red) 45%, var(--xmas-red-deep) 100%);
+  box-shadow: 0 6px 14px rgb(142 11 22 / 30%);
+}
+
+.toqueFound .toqueBall::before {
+  background: var(--xmas-gold);
+}
+
+.toque small {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--brand-text-muted);
+}
+
+.toqueFound small {
+  color: var(--xmas-red-deep);
+  font-weight: 700;
+}
+
+.toquesHint {
+  margin: 14px 0 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--brand-text-muted);
+}
+
+/* Deseos */
+.wishRow {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.wishRow li {
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: #fff;
+  border: 1px solid rgb(195 154 91 / 55%);
+  color: #7a5a22;
+  font: italic 600 15px/1 var(--font-playfair), "Playfair Display", Georgia, serif;
+}
+
+/* Premio destacado */
+.xmasPrizeCard {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  border-radius: 18px;
+  border: 1px solid rgb(195 154 91 / 45%);
+  background: linear-gradient(135deg, #fffaf0, #fff);
+  color: var(--brand-text);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.xmasPrizeCard:focus-visible,
+.xmasClue:focus-visible {
+  outline: 3px solid var(--brand-focus, #9e5c2e);
+  outline-offset: 3px;
+}
+
+.xmasPrizeBody {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.xmasPrizeBody strong {
+  font: 700 16px/1.25 var(--brand-font-body, system-ui, sans-serif);
+}
+
+.xmasPrizeBody em {
+  font-style: normal;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--brand-text-muted);
+}
+
+.xmasPrizeArrow {
+  flex: none;
+  font-size: 20px;
+  color: var(--xmas-red);
+}
+
+/* Pasos */
+.xmasSteps {
+  padding: 18px 16px;
+  border-radius: 20px;
+  background: var(--xmas-cream);
+}
+
+.xmasSteps h2 {
+  margin: 0 0 12px;
+  font: 700 19px/1.2 var(--brand-font-display, Georgia, serif);
+  color: var(--brand-text);
+}
+
+.xmasSteps ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 12px;
+}
+
+.xmasSteps li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.xmasSteps li div {
+  display: grid;
+  gap: 2px;
+}
+
+.xmasSteps li b {
+  font-size: 15px;
+  color: var(--brand-text);
+}
+
+.xmasSteps li span {
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--brand-text-muted);
+}
+
+.xmasClue {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-radius: 14px;
+  border: 1px solid rgb(0 0 0 / 10%);
+  background: #fff;
+  color: var(--brand-text);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.xmasClue b {
+  flex: none;
+  color: var(--xmas-red);
+}
+
+@media (max-width: 359px) {
+  .toqueBall { width: 38px; height: 38px; }
+  .toque small { font-size: 10px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xmasCta, .xmasGhost, .toquesBar span { transition: none; }
+}
+
+/* Contador del encabezado con los colores de la campaña en los tres shoppings. */
+.stage .progressChip {
+  background: var(--xmas-red);
+  border-color: transparent;
+  color: #fff;
+  box-shadow: 0 6px 14px rgb(142 11 22 / 22%);
+}
+.stage .progressChip b,
+.stage .progressChip small { color: #fff; }
+.stage .progressChipDot { background: var(--xmas-gold-light); }

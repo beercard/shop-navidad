@@ -9,6 +9,7 @@ import { ParticipantRegistration } from './participant-registration';
 import { playFeedback, readSoundPreference, saveSoundPreference } from './play-feedback';
 import { campaignEndLabel, expiryLabel } from '@/lib/countdown';
 import { formatMerchants } from '@/lib/merchant-list';
+import { WISHES, normalizeCardCode, wishForCard } from '@/lib/toques';
 
 type Prize = { id: string; name: string; description?: string | null; imageUrl?: string | null; remainingStock: number; available: boolean; merchants?: string[] };
 type PublicCard = { publicId: string; location?: string | null; kind?: string };
@@ -76,11 +77,14 @@ const VIEWS: Array<{ id: View; label: string }> = [
   { id: 'progreso', label: 'Mi progreso' },
 ];
 const HASH_VIEWS: Record<string, View> = { inicio: 'inicio', 'como-funciona': 'inicio', jugar: 'jugar', descubrir: 'descubrir', premios: 'premios', progreso: 'progreso', ayuda: 'progreso' };
-const WHEEL_LABELS = ['REGALO', 'SORPRESA', 'OTRA VEZ', 'PREMIO', 'TARJETA', 'SUERTE'];
+const WHEEL_LABELS = ['REGALO', 'SORPRESA', 'OTRA VEZ', 'PREMIO', 'DESEO', 'SUERTE'];
 const CONFETTI = Array.from({ length: 18 }, (_, index) => ({ left: (index * 37) % 100, delay: (index % 6) * 0.12, hue: index % 3 }));
 
 const STATION_NAMES_CENTENARIO = ['Plaza Central · Nivel 1', 'Galería del Pino · Nivel 1', 'Paseo Gourmet · Nivel 2', 'Atrio Principal · PB', 'Terraza Norte · Nivel 2'];
 const STATION_NAMES_UNIPLAZA = ['Explanada Abierta · Norte', 'Boulevard de Luces · Centro', 'Pabellón Gastronómico', 'Plaza del Reloj · Sur', 'Pasarela Cultural'];
+const STATION_NAMES_SARMIENTO = ['Hall Central · PB', 'Patio de Comidas', 'Zona de Entretenimiento', 'Galería Norte', 'Acceso Cines'];
+const HERO_PHOTOS: Record<ShoppingBrandId, string> = { centenario: '/campaign/centenario/fachada-oficial.webp', uniplaza: '/campaign/uniplaza/fachada-oficial.jpg', sarmiento: '/campaign/sarmiento/fachada-oficial.jpg' };
+const LOGO_SIZES: Record<ShoppingBrandId, [number, number]> = { centenario: [584, 161], uniplaza: [661, 172], sarmiento: [996, 591] };
 
 /** Limpia nombres técnicos de semillas demo para presentar títulos comerciales reales sin ocultar que es entorno demo. */
 export function formatPrizeName(raw?: string | null): { title: string; isDemo: boolean; tag: string } {
@@ -102,14 +106,14 @@ export function formatPrizeName(raw?: string | null): { title: string; isDemo: b
 }
 
 function formatCampaignBadge(rawName?: string | null, brandName?: string): { label: string; isDemo: boolean } {
-  if (!rawName) return { label: `Temporada Navideña · ${brandName ?? 'Shopping'}`, isDemo: false };
+  if (!rawName) return { label: `Toque Navideño · ${brandName ?? 'Shopping'}`, isDemo: false };
   const isDemo = /demo/i.test(rawName);
   const clean = rawName.replace(/\bdemo\b/gi, 'Edición Festiva').replace(/\s+[—-]\s+/g, ' · ').replace(/\s+/g, ' ').trim();
   return { label: clean, isDemo };
 }
 
 function formatLocationName(rawLocation: string | null | undefined, index: number, shopping: ShoppingBrandId): string {
-  const fallbackList = shopping === 'centenario' ? STATION_NAMES_CENTENARIO : STATION_NAMES_UNIPLAZA;
+  const fallbackList = shopping === 'centenario' ? STATION_NAMES_CENTENARIO : shopping === 'uniplaza' ? STATION_NAMES_UNIPLAZA : STATION_NAMES_SARMIENTO;
   if (!rawLocation) return fallbackList[index % fallbackList.length];
   const match = rawLocation.match(/^Punto\s+demo\s+(\d+)$/i);
   if (match) {
@@ -121,7 +125,7 @@ function formatLocationName(rawLocation: string | null | undefined, index: numbe
 
 function formatUnlockCopy(rawUnlock: string, shoppingName: string): string {
   if (/Colecci[oó]n demo completada/i.test(rawUnlock)) {
-    return `Al reunir las 3 postas en ${shoppingName}, desbloqueás el sello de Colección Completa y participás por los beneficios destacados de temporada.`;
+    return `Al reunir las 3 esferas en ${shoppingName}, desbloqueás el toque navideño de Colección Completa y participás por los beneficios destacados de temporada.`;
   }
   return rawUnlock;
 }
@@ -158,7 +162,7 @@ export function CampaignExperience({ initialShopping }: { initialShopping: Shopp
     ? campaign.campaign.settings.collectionUnlockText
     : typeof campaign?.shopping?.brandSettings?.collectionUnlockText === 'string'
       ? campaign.shopping.brandSettings.collectionUnlockText
-      : 'Al completar las 3 postas del recorrido habilitás el beneficio especial de temporada.';
+      : 'Al completar las 3 esferas del recorrido habilitás el beneficio especial de temporada.';
   const unlockText = formatUnlockCopy(rawUnlockText, brand.name);
   const activeCompletionReward = result?.completionReward ?? campaign?.completionReward ?? null;
   const collectionTarget = activeCompletionReward?.target ?? (typeof campaign?.campaign?.settings?.collectionTarget === 'number' ? campaign.campaign.settings.collectionTarget : (campaign?.cardCount || 3));
@@ -168,7 +172,7 @@ export function CampaignExperience({ initialShopping }: { initialShopping: Shopp
   const complete = Boolean(activeCompletionReward?.unlocked) || collected >= collectionTarget;
   const availablePrizes = campaign?.prizes?.filter((prize) => prize.available && prize.remainingStock > 0) ?? [];
   const featuredPrize = availablePrizes.slice().sort((a, b) => b.remainingStock - a.remainingStock)[0] ?? campaign?.prizes?.[0];
-  const cardCode = cardId.trim().toUpperCase();
+  const cardCode = normalizeCardCode(cardId);
   // La validez del código la decide el servidor al participar; el cliente solo distingue repetidas de nuevas.
   const codeStatus = !cardCode ? null : collectedIds.includes(cardCode) ? 'repeated' : 'new';
   const canSpin = Boolean(campaign?.campaign) && !participating && Boolean(cardCode);
@@ -176,7 +180,7 @@ export function CampaignExperience({ initialShopping }: { initialShopping: Shopp
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const cardParam = params.get('card');
-    if (cardParam) setCardId(cardParam.trim().toUpperCase());
+    if (cardParam) setCardId(normalizeCardCode(cardParam));
     const fromHash = HASH_VIEWS[window.location.hash.replace('#', '')];
     if (fromHash) setView(fromHash);
   }, []);
@@ -229,7 +233,7 @@ export function CampaignExperience({ initialShopping }: { initialShopping: Shopp
   }
 
   function playWithCode(code: string) {
-    setCardId(code.toUpperCase());
+    setCardId(normalizeCardCode(code));
     setParticipationError('');
     goTo('jugar');
   }
@@ -243,9 +247,9 @@ export function CampaignExperience({ initialShopping }: { initialShopping: Shopp
     setSpinPhase('accel');
     playFeedback.spinStart(soundOn);
     const reducedMotion = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const spinDurationMs = reducedMotion ? 0 : 3200;
-    const t1 = !reducedMotion ? window.setTimeout(() => setSpinPhase('cruise'), 1000) : undefined;
-    const t2 = !reducedMotion ? window.setTimeout(() => setSpinPhase('land'), 2200) : undefined;
+    const spinDurationMs = reducedMotion ? 0 : 2200;
+    const t1 = !reducedMotion ? window.setTimeout(() => setSpinPhase('cruise'), 600) : undefined;
+    const t2 = !reducedMotion ? window.setTimeout(() => setSpinPhase('land'), 1400) : undefined;
     try {
       const startedAt = Date.now();
       const response = await fetch('/api/participations', {
@@ -254,7 +258,11 @@ export function CampaignExperience({ initialShopping }: { initialShopping: Shopp
         body: JSON.stringify({ shoppingSlug: shopping, cardId: submittedCode, idempotencyKey: crypto.randomUUID() }),
       });
       const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error || 'No pudimos registrar tu participación.');
+      if (!response.ok) {
+        // El servidor exige el registro (nombre, DNI y celular) antes del primer toque: se vuelve a abrir el formulario.
+        if (payload.code === 'REGISTRATION_REQUIRED') { setDismissedReg(false); setParticipantState({ registered: false }); }
+        throw new Error(payload.error || 'No pudimos registrar tu participación.');
+      }
       if (payload.status !== 'won' && payload.status !== 'no_prize') throw new Error('El servidor devolvió una respuesta inesperada.');
       const targetSectorIndex = payload.status === 'won' ? 3 : 2;
       const sectorStopAngle = 360 - (targetSectorIndex * 60 + 30);
@@ -282,12 +290,12 @@ export function CampaignExperience({ initialShopping }: { initialShopping: Shopp
     }
   }
 
-  const heroPhotoSrc = shopping === 'centenario' ? '/campaign/centenario/fachada-oficial.webp' : '/campaign/uniplaza/fachada-oficial.jpg';
+  const heroPhotoSrc = HERO_PHOTOS[shopping];
   const totalStock = availablePrizes.reduce((acc, item) => acc + item.remainingStock, 0);
 
   return (
     <div className={styles.stage} data-testid="campaign-stage" data-shopping={shopping} style={brandCssVariables(brand, campaign?.shopping?.brandSettings) as CSSProperties}>
-      {/* El registro con celular es opcional: se ofrece al entrar a Jugar, no bloquea el resto de la app. */}
+      {/* El registro (nombre, DNI y celular) se pide al entrar a Jugar; mirar premios y recorrido no lo requiere. */}
       {!campaignLoading && participantState && !participantState.registered && !dismissedReg && view === 'jugar' && (
         <ParticipantRegistration
           shopping={shopping}
@@ -306,18 +314,18 @@ export function CampaignExperience({ initialShopping }: { initialShopping: Shopp
           <div className={styles.stageOverlay} />
         </div>
         <div className={styles.stageEditorial}>
-          <span className={styles.stageBadge}>{shopping === 'centenario' ? 'EL PRIMER SHOPPING DE CORRIENTES' : 'EL NUEVO PUENTE, ENTRE VOS Y LO QUE AMÁS'}</span>
           <p className={styles.stageHeadline}>{brand.experience.heroTitle} <em>{brand.experience.heroEmphasis}</em></p>
           <p>{brand.experience.heroMessage}</p>
           <div className={styles.stageStats}>
-            <div><strong>{campaign?.cardCount ?? 10}</strong><span>Postas QR/NFC activas</span></div>
+            <div><strong>{campaign?.cardCount ?? 10}</strong><span>Esferas QR/NFC activas</span></div>
             <div><strong>{totalStock}</strong><span>Beneficios disponibles</span></div>
-            <div><strong>{collected}/{collectionTarget}</strong><span>Tu pasaporte hoy</span></div>
+            <div><strong>{collected}/{collectionTarget}</strong><span>Tu recorrido hoy</span></div>
           </div>
           <div className={styles.stageSwitcher}>
             <span>Experiencias del grupo:</span>
             <Link href="/centenario" className={shopping === 'centenario' ? styles.stageSwitchActive : ''}>Ir a Centenario</Link>
-            <Link href="/uniplaza" className={shopping === 'uniplaza' ? styles.stageSwitchActive : ''}>Ir a UniPlaza</Link>          </div>
+            <Link href="/uniplaza" className={shopping === 'uniplaza' ? styles.stageSwitchActive : ''}>Ir a UniPlaza</Link>
+            <Link href="/sarmiento" className={shopping === 'sarmiento' ? styles.stageSwitchActive : ''}>Ir a Sarmiento</Link>          </div>
         </div>
       </aside>
 
@@ -326,24 +334,23 @@ export function CampaignExperience({ initialShopping }: { initialShopping: Shopp
           <a className={styles.brand} href="#inicio" onClick={(event) => { event.preventDefault(); goTo('inicio'); }}>
             {brand.logo.src ? (
               <span className={`${styles.brandLogo} ${shopping === 'uniplaza' ? styles.brandLogoDark : ''}`}>
-                <Image src={brand.logo.src} alt={brand.logo.alt} width={shopping === 'centenario' ? 584 : 661} height={shopping === 'centenario' ? 161 : 172} unoptimized priority style={{ height: 34, width: 'auto' }} />
+                <Image src={brand.logo.src} alt={brand.logo.alt} width={LOGO_SIZES[shopping][0]} height={LOGO_SIZES[shopping][1]} unoptimized priority style={{ height: shopping === 'sarmiento' ? 44 : 34, width: 'auto' }} />
               </span>
             ) : (
-              <span className={styles.brandMonogram} aria-hidden="true">{shopping === 'centenario' ? 'C' : 'U'}</span>
+              <span className={styles.brandMonogram} aria-hidden="true">{brand.shortName.charAt(0)}</span>
             )}
             <span className={styles.brandCopy}>
               <strong className={brand.logo.src ? styles.srOnly : undefined}>{brand.name}</strong>            </span>
           </a>
           <div className={styles.topActions}>
-            <button type="button" className={styles.progressChip} onClick={() => goTo('progreso')} title="Ver tus cupones y progreso de colección">
+            <button type="button" className={styles.progressChip} onClick={() => goTo('progreso')} title="Ver tus premios y toques navideños">
               <span className={styles.progressChipDot} aria-hidden="true" />
-              <b>{collected}/{collectionTarget}</b> <small>postas</small>
+              <b>{collected}/{collectionTarget}</b> <small>toques</small>
             </button>
           </div>
         </header>
 
         {campaignNotice && <p className={styles.campaignNotice} role="status">{campaignNotice}</p>}
-        <InstallPrompt shopping={shopping} />
 
         <div className={styles.screen}>
           {view === 'inicio' && (
@@ -398,7 +405,7 @@ export function CampaignExperience({ initialShopping }: { initialShopping: Shopp
               instantPrizeWon={instantPrizeWon}
               completionReward={activeCompletionReward}
               target={collectionTarget}
-              onChange={(value) => { setCardId(value.toUpperCase()); setParticipationError(''); }}
+              onChange={(value) => { setCardId(normalizeCardCode(value)); setParticipationError(''); }}
               onClearResult={() => { setResult(null); setCardId(''); setParticipationError(''); }}
               onSpin={spin}
               onRetry={() => setReloadKey((key) => key + 1)}
@@ -550,207 +557,40 @@ function CompletionRewardCredential({
 
   return (
     <div className={`${styles.completionPendingNote} ${inCard ? '' : styles.completionPendingStandalone}`} data-testid="completion-reward-pending">
-      <strong>Recompensa por completar todas las postas:</strong> Te {missing === 1 ? 'falta 1 posta válida' : `faltan ${missing} postas válidas`} ({completionReward.completedCount}/{completionReward.target}) para desbloquear <em>{rewardLabel}</em>.
+      <strong>Recompensa por completar todas las esferas:</strong> Te {missing === 1 ? 'falta 1 esfera válida' : `faltan ${missing} esferas válidas`} ({completionReward.completedCount}/{completionReward.target}) para desbloquear <em>{rewardLabel}</em>.
     </div>
   );
 }
 
 function HomeScreen({
-  brandName, title, emphasis, message, primaryAction, shopping, featured, totalStock, collectedIds, cards, totalCards, collected, target, raffleEntriesCount, instantPrizeWon, completionReward, campaignName, clueText, loading, error, onRetry, onGo, onOpenPrize,
+  brandName, shopping, featured, totalStock, collectedIds, collected, target, completionReward, clueText, loading, error, onRetry, onGo, onOpenPrize,
 }: {
   brandName: string; title: string; emphasis: string; message: string; primaryAction: string; shopping: ShoppingBrandId; featured?: Prize; totalStock: number; collectedIds: string[]; cards: PublicCard[]; totalCards: number; collected: number; target: number; raffleEntriesCount: number; instantPrizeWon?: { id: string; name: string; status: string } | null; completionReward?: CompletionRewardInfo | null; campaignName?: string; clueText?: string; loading: boolean; error: string; onRetry: () => void; onGo: (view: View) => void; onOpenPrize: (prize: Prize) => void;
 }) {
-  const collectedCards = new Set(collectedIds);
-  const centenario = shopping === 'centenario';
-  const badge = formatCampaignBadge(campaignName, brandName);
   const featuredMeta = featured ? formatPrizeName(featured.name) : null;
-  const progressPercent = target > 0 ? Math.min(100, Math.round((collected / target) * 100)) : 0;
+  const slots = Math.max(target, 1);
+  const progressPercent = Math.min(100, Math.round((collected / slots) * 100));
+  const featuredOut = Boolean(featured && (!featured.available || featured.remainingStock <= 0));
 
-  if (centenario) {
-    return (
-      <section className={`${styles.home} ${styles.centenarioHome}`} aria-labelledby="home-title">
-        {/* HERO EDITORIAL BOUTIQUE — CENTENARIO */}
-        <div className={styles.centenarioHeroCard}>
-          <div className={styles.centenarioHeroMedia} aria-hidden="true">
-            <Image src="/campaign/centenario/fachada-oficial.webp" alt="" fill sizes="(max-width: 900px) 100vw, 460px" priority className={styles.heroImg} />
-            <div className={styles.centenarioHeroScrim} />
-          </div>
-          <div className={styles.centenarioHeroContent}>
-            <div className={styles.heroTopRow}>
-              <span className={styles.chip}>
-                <i className={styles.chipDot} aria-hidden="true" />
-                {loading ? 'Sincronizando temporada…' : badge.label}
-              </span>
-              {badge.isDemo && <span className={styles.demoPill} title="Entorno de demostración sin valor comercial">DEMO</span>}
-            </div>
-            <h1 id="home-title">{title} <em>{emphasis}</em></h1>
-            <p className={styles.heroLead}>{message}</p>
-            <div className={styles.heroActionGroup}>
-              <button className={styles.heroPrimaryAction} onClick={() => onGo('jugar')}>
-                <span>{primaryAction}</span>
-                <span aria-hidden="true">→</span>
-              </button>
-              <button type="button" className={styles.heroGhostAction} onClick={() => onGo('descubrir')}>
-                Explorar postas ({totalCards || 10})
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {error && (
-          <div className={styles.stateAlert} role="alert">
-            <div>
-              <strong>No pudimos cargar la campaña</strong>
-              <span>{error}</span>
-            </div>
-            <button type="button" onClick={onRetry}>Reintentar</button>
-          </div>
-        )}
-
-        {/* PASAPORTE ARTESANAL DE SELLOS — CENTENARIO */}
-        <section className={styles.centenarioPassport} aria-labelledby="passport-title">
-          <div className={styles.passportHeader}>
-            <div>
-              <small className={styles.passportEyebrow}>LIBRETA DE COLECCIÓN · CENTENARIO</small>
-              <h2 id="passport-title">Tu colección</h2>
-            </div>
-            <span className={styles.passportCounterPill}>{collected} de {target} sellos · {raffleEntriesCount} {raffleEntriesCount === 1 ? 'chance' : 'chances'}</span>
-          </div>
-          <div className={styles.passportBar} aria-hidden="true">
-            <span style={{ width: `${progressPercent}%` }} />
-          </div>
-          <button type="button" className={styles.centenarioStampGrid} onClick={() => onGo('progreso')} aria-describedby="passport-hint">
-            {Array.from({ length: target }, (_, index) => {
-              const foundId = [...collectedCards][index];
-              const card = foundId ? cards.find((item) => item.publicId === foundId) : undefined;
-              const stationLabel = formatLocationName(card?.location, index, shopping);
-              return (
-                <span key={index} className={`${styles.centenarioStamp} ${foundId ? styles.centenarioStampFound : ''}`}>
-                  <b className={styles.postaTag}>SELLO 0{index + 1}</b>
-                  <span className={styles.stampMedallion} aria-hidden="true">{foundId ? '✓' : `0${index + 1}`}</span>
-                  <strong className={styles.stampStatus}>{foundId ? 'Sellado' : 'Disponible'}</strong>
-                  <small className={styles.stampLocation}>{stationLabel}</small>
-                </span>
-              );
-            })}
-          </button>
-          <p id="passport-hint" className={styles.passportFooterHint}>
-            {instantPrizeWon
-              ? `★ Ya obtuviste tu premio instantáneo (${formatPrizeName(instantPrizeWon.name).title}). Cada nueva posta válida suma +1 chance para el Sorteo Final (${raffleEntriesCount} acumuladas).`
-              : collected >= target
-                ? `¡Pasaporte completo! Tenés ${raffleEntriesCount} participaciones acumuladas para el Sorteo Final.`
-                : `Cada cartel QR distinto te da 1 giro por premio instantáneo (máx. 1 por campaña) y suma +1 chance para el Sorteo Final.`}
-          </p>
-          <CompletionRewardCredential completionReward={completionReward} inCard />
-        </section>
-
-        {/* VITRINA DE BENEFICIO DESTACADO CON FOTOGRAFÍA REAL */}
-        <button
-          type="button"
-          className={`${styles.centenarioFeatureCard} ${featured && (!featured.available || featured.remainingStock <= 0) ? styles.featureUnavailable : ''}`}
-          onClick={() => (featured ? onOpenPrize(featured) : onGo('premios'))}
-        >
-          <div className={styles.centenarioFeatureMedia} aria-hidden="true">
-            <Image src="/campaign/centenario/featured-gift.webp" alt="" fill sizes="(max-width: 900px) 100vw, 440px" className={styles.featureImg} />
-            <div className={styles.centenarioFeatureScrim} />
-          </div>
-          <div className={styles.centenarioFeatureBody}>
-            <div className={styles.featureTagRow}>
-              <small className={styles.featureEyebrow}>★ {featuredMeta ? featuredMeta.tag : 'CATÁLOGO DE TEMPORADA'}</small>
-              {featured && (
-                <span className={styles.featureStockPill}>
-                  {featured.available && featured.remainingStock > 0 ? `${featured.remainingStock} disponibles` : 'Agotado'}
-                </span>
-              )}
-            </div>
-            <strong>{featuredMeta ? featuredMeta.title : loading ? 'Preparando beneficios del día…' : 'Conocé los regalos de temporada'}</strong>
-            <em>
-              {featured
-                ? `${totalStock} beneficios activos hoy en locales adheridos · Tocá para ver condiciones`
-                : 'Consultá el catálogo completo de locales participantes.'}
-            </em>
-          </div>
-          <span className={styles.featureArrow} aria-hidden="true">→</span>
-        </button>
-
-        {/* GUÍA EDITORIAL EN LISTA HORIZONTAL + PISTA DEL DÍA */}
-        <section className={styles.centenarioEditorialGuide} aria-label="Cómo participar">
-          <div className={styles.guideHeader}>
-            <small>CÓMO PARTICIPAR</small>
-            <h3>Tres pasos en tu visita</h3>
-          </div>
-          <ol className={styles.centenarioStepsList}>
-            <li>
-              <span className={styles.romanNum}>I</span>
-              <div>
-                <b>Recorré las postas</b>
-                <span>Ubicadas en plazas y galerías del shopping.</span>
-              </div>
-            </li>
-            <li>
-              <span className={styles.romanNum}>II</span>
-              <div>
-                <b>Escaneá o cargá el código</b>
-                <span>Activá la tarjeta en la ruleta de temporada.</span>
-              </div>
-            </li>
-            <li>
-              <span className={styles.romanNum}>III</span>
-              <div>
-                <b>Canjeá con tu QR digital</b>
-                <span>Presentá tu voucher directo en el comercio.</span>
-              </div>
-            </li>
-          </ol>
-          <button type="button" className={styles.centenarioClueBar} onClick={() => onGo('descubrir')}>
-            <div>
-              <small>PISTA ACTIVA DE HOY</small>
-              <span>{clueText ? 'Hay una pista disponible para encontrar tu próxima tarjeta' : 'Ver mapa de postas y pistas del recorrido'}</span>
-            </div>
-            <b aria-hidden="true">Ver →</b>
-          </button>
-        </section>
-      </section>
-    );
-  }
-
-  /* =========================================================================
-     UNIPLAZA SHOPPING — URBAN NIGHT PROMENADE & CONTEMPORARY CLUB
-     Composición propia: Hero arquitectónico nocturno, Circuito de Estaciones
-     Conectadas (Wayfinding Track), Bento Grid asimétrico y Showcase fotográfico.
-     ========================================================================= */
   return (
-    <section className={`${styles.home} ${styles.uniplazaHome}`} aria-labelledby="home-title">
-      {/* HERO ARQUITECTÓNICO NOCTURNO — UNIPLAZA */}
-      <div className={styles.uniplazaHeroCard}>
-        <div className={styles.uniplazaHeroMedia} aria-hidden="true">
-          <Image src="/campaign/uniplaza/fachada-oficial.jpg" alt="" fill sizes="(max-width: 900px) 100vw, 460px" priority className={styles.heroImg} />
-          <div className={styles.uniplazaHeroScrim} />
+    <section className={`${styles.home} ${styles.xmasHome}`} aria-labelledby="home-title">
+      {/* Portada de campaña: mismo lenguaje que el cartel impreso (rojo, dorado y estrellas). */}
+      <div className={styles.xmasHero}>
+        <XmasSky />
+        <h1 id="home-title" className={styles.xmasTitle}>
+          <span className={styles.xmasTitleLead}>Llegó el toque</span>
+          <em className={styles.xmasTitleWord}>Navideño</em>
+        </h1>
+        <p className={styles.xmasHeroText}>
+          <b>Encontrá las esferas con deseos</b> para el mundo, hacé tu toque y llevate un premio para vos.
+        </p>
+        <div className={styles.xmasHeroActions}>
+          <button type="button" className={styles.xmasCta} onClick={() => onGo('jugar')}>
+            Hacer mi toque <span aria-hidden="true">→</span>
+          </button>
+          <button type="button" className={styles.xmasGhost} onClick={() => onGo('premios')}>Ver premios</button>
         </div>
-        <div className={styles.uniplazaHeroContent}>
-          <div className={styles.heroTopRow}>
-            <span className={styles.uniplazaLiveBadge}>
-              <i className={styles.chipDot} aria-hidden="true" />
-              {loading ? 'CONECTANDO PASEO…' : badge.label}
-            </span>
-            {badge.isDemo && <span className={styles.demoPill}>DEMO</span>}
-          </div>
-          <h1 id="home-title">{title} <em>{emphasis}</em></h1>
-          <p className={styles.heroLead}>{message}</p>
-          <div className={styles.uniplazaHeroMetrics}>
-            <div><b>{totalCards || 10}</b><span>Estaciones activas</span></div>
-            <div><b>{totalStock}</b><span>Vouchers hoy</span></div>
-          </div>
-          <div className={styles.heroActionGroup}>
-            <button className={`${styles.heroPrimaryAction} ${styles.uniplazaHeroAction}`} onClick={() => onGo('jugar')}>
-              <span>{primaryAction}</span>
-              <span aria-hidden="true">→</span>
-            </button>
-            <button type="button" className={styles.uniplazaGhostAction} onClick={() => onGo('premios')}>
-              Catálogo
-            </button>
-          </div>
-        </div>
+        <p className={styles.xmasHeroPlace}>En {brandName}</p>
       </div>
 
       {error && (
@@ -763,94 +603,79 @@ function HomeScreen({
         </div>
       )}
 
-      {/* RECORRIDO DE ESTACIONES — UNIPLAZA */}
-      <section className={styles.uniplazaCircuit} aria-labelledby="passport-title">
-        <div className={styles.circuitTop}>
-          <div>
-            <small className={styles.uniplazaEyebrow}>TU RECORRIDO EN UNIPLAZA</small>
-            <h2 id="passport-title">Tu colección</h2>
-          </div>
-          <div className={styles.circuitBadge}>
-            <strong>{collected}/{target}</strong>
-            <span>estaciones · {raffleEntriesCount} chances</span>
-          </div>
+      {/* Toques navideños: una esfera por cartel encontrado, con el deseo que llevaba. */}
+      <section className={styles.toquesPanel} aria-labelledby="toques-title">
+        <div className={styles.toquesHeader}>
+          <h2 id="toques-title">Tus toques navideños</h2>
+          <span className={styles.toquesCount}>{collected} de {slots}</span>
         </div>
-
-        <div className={styles.uniplazaTrackBar} aria-hidden="true">
-          <span style={{ width: `${progressPercent}%` }} />
-        </div>
-
-        <button type="button" className={styles.uniplazaNodes} onClick={() => onGo('progreso')} aria-describedby="passport-hint">
-          {Array.from({ length: target }, (_, index) => {
-            const foundId = [...collectedCards][index];
-            const card = foundId ? cards.find((item) => item.publicId === foundId) : undefined;
-            const stationLabel = formatLocationName(card?.location, index, shopping);
+        <div className={styles.toquesBar} aria-hidden="true"><span style={{ width: `${progressPercent}%` }} /></div>
+        <button type="button" className={styles.toquesGrid} onClick={() => onGo('progreso')} aria-describedby="toques-hint">
+          {Array.from({ length: slots }, (_, index) => {
+            const foundId = collectedIds[index];
             return (
-              <span key={index} className={`${styles.uniplazaNode} ${foundId ? styles.uniplazaNodeActive : ''}`}>
-                <span className={styles.nodeIndex}>{foundId ? '✓' : `0${index + 1}`}</span>
-                <span className={styles.nodeCopy}>
-                  <b>ESTACIÓN 0{index + 1} · {foundId ? 'ACTIVA' : 'PENDIENTE'}</b>
-                  <strong>{stationLabel}</strong>
-                </span>
-                <span className={styles.nodeTag}>{foundId ? foundId : 'Escanear QR'}</span>
+              <span key={index} className={`${styles.toque} ${foundId ? styles.toqueFound : ''}`}>
+                <span className={styles.toqueBall} aria-hidden="true">{foundId ? '✓' : index + 1}</span>
+                <small>{foundId ? wishForCard(shopping, foundId) : 'Falta'}</small>
               </span>
             );
           })}
         </button>
-        <p id="passport-hint" className={styles.passportFooterHint}>
-          {instantPrizeWon
-            ? `★ Ya obtuviste tu beneficio instantáneo (${formatPrizeName(instantPrizeWon.name).title}). Seguí escaneando estaciones distintas para sumar chances al Sorteo Final (${raffleEntriesCount} acumuladas).`
-            : collected >= target
-              ? `Circuito completo · ${raffleEntriesCount} participaciones acumuladas para el Sorteo Final.`
-              : `Cada estación QR distinta habilita 1 giro (máx. 1 premio directo por campaña) y suma +1 chance para el Sorteo Final.`}
+        <p id="toques-hint" className={styles.toquesHint}>
+          {collected >= slots
+            ? '¡Encontraste todas las esferas! Gracias por sumar tus deseos.'
+            : 'Cada esfera es un toque: un deseo para el mundo y una oportunidad de premio para vos.'}
         </p>
         <CompletionRewardCredential completionReward={completionReward} inCard />
       </section>
 
-      {/* SHOWCASE FOTOGRÁFICO NOCTURNO — UNIPLAZA */}
+      <ul className={styles.wishRow} aria-label="Los deseos de esta Navidad">
+        {WISHES.map((wish) => <li key={wish}>{wish}</li>)}
+      </ul>
+
       <button
         type="button"
-        className={`${styles.uniplazaFeatureCard} ${featured && (!featured.available || featured.remainingStock <= 0) ? styles.featureUnavailable : ''}`}
-        onClick={() => (error ? onRetry() : featured ? onOpenPrize(featured) : onGo('premios'))}
+        className={`${styles.xmasPrizeCard} ${featuredOut ? styles.featureUnavailable : ''}`}
+        onClick={() => (featured ? onOpenPrize(featured) : onGo('premios'))}
       >
-        <div className={styles.uniplazaFeatureMedia} aria-hidden="true">
-          <Image src="/campaign/uniplaza/galeria-oficial.jpg" alt="" fill sizes="(max-width: 900px) 100vw, 440px" className={styles.featureImg} />
-          <div className={styles.uniplazaFeatureScrim} />
-        </div>
-        <div className={styles.uniplazaFeatureBody}>
-          <div className={styles.featureTagRow}>
-            <small className={styles.uniplazaFeatureEyebrow}>★ {featuredMeta ? featuredMeta.tag : 'BENEFICIO DE PASEO'}</small>
-            {featured && (
-              <span className={styles.uniplazaStockPill}>
-                {featured.available && featured.remainingStock > 0 ? `${featured.remainingStock} en stock` : 'Agotado'}
-              </span>
-            )}
-          </div>
-          <strong>{featuredMeta ? featuredMeta.title : loading ? 'Consultando beneficios activos…' : 'Beneficios exclusivos en locales'}</strong>
-          <em>
-            {featured
-              ? 'Validación inmediata con código QR en comercios adheridos de UniPlaza'
-              : 'Tocá para explorar todos los beneficios de la campaña.'}
-          </em>
-        </div>
-        <span className={styles.uniplazaFeatureArrow} aria-hidden="true">→</span>
+        <StepIcon kind="gift" />
+        <span className={styles.xmasPrizeBody}>
+          <strong>{featuredMeta ? featuredMeta.title : loading ? 'Cargando premios…' : 'Conocé los premios'}</strong>
+          <em>{featured ? `${totalStock} premios disponibles en locales adheridos` : 'Mirá qué podés ganar en los locales adheridos.'}</em>
+        </span>
+        <span className={styles.xmasPrizeArrow} aria-hidden="true">→</span>
       </button>
 
-      {/* BENTO GRID ASIMÉTRICO URBANO + RADAR DE PISTA */}
-      <div className={styles.uniplazaBento} aria-label="Cómo participar">
-        <button type="button" className={styles.bentoRadar} onClick={() => onGo('descubrir')}>
-          <span className={styles.bentoKicker}>RADAR DEL PASEO</span>
-          <strong>¿Buscás la próxima estación?</strong>
-          <p>{clueText ? 'Hay una pista activa lista para desbloquear tu siguiente posta.' : 'Consultá las ubicaciones habilitadas en las plazas abiertas.'}</p>
-          <span className={styles.bentoLink}>Abrir mapa y pista →</span>
-        </button>
-        <div className={styles.bentoSteps}>
-          <div><StepIcon kind="search" /><b>1. Explorá</b><span>las plazas abiertas</span></div>
-          <div><StepIcon kind="scan" /><b>2. Activá</b><span>QR/NFC en la ruleta</span></div>
-          <div><StepIcon kind="gift" /><b>3. Canjeá</b><span>tu pase en el local</span></div>
-        </div>
-      </div>
+      <section className={styles.xmasSteps} aria-labelledby="steps-title">
+        <h2 id="steps-title">Cómo participar</h2>
+        <ol>
+          <li><StepIcon kind="search" /><div><b>Encontrá una esfera</b><span>Están repartidas por el shopping.</span></div></li>
+          <li><StepIcon kind="scan" /><div><b>Hacé tu toque</b><span>Escaneá el QR o acercá el celular a la esfera.</span></div></li>
+          <li><StepIcon kind="gift" /><div><b>Retirá tu premio</b><span>Mostrá tu código en el local adherido.</span></div></li>
+        </ol>
+        {clueText && (
+          <button type="button" className={styles.xmasClue} onClick={() => onGo('descubrir')}>
+            <span>Hay una pista para encontrar tu próxima esfera</span><b aria-hidden="true">Ver →</b>
+          </button>
+        )}
+      </section>
     </section>
+  );
+}
+
+// Cielo decorativo de la portada: estrellas doradas y polvo de brillo, como en el cartel de la campaña.
+function XmasSky() {
+  const star = 'M12 1.5l2.7 6.6 7.1.6-5.4 4.7 1.7 6.9L12 16.6 5.9 20.3l1.7-6.9L2.2 8.7l7.1-.6z';
+  const dust = [[70, 96, 1.6], [104, 78, 1.1], [140, 66, 1.8], [176, 60, 1.2], [210, 52, 1.6], [250, 40, 1.1], [120, 104, 1], [196, 84, 1], [300, 110, 1.4], [44, 130, 1.1], [330, 150, 1], [160, 94, 0.9]];
+  return (
+    <svg className={styles.xmasSky} viewBox="0 0 360 200" preserveAspectRatio="xMidYMin slice" aria-hidden="true" focusable="false">
+      <g fill="currentColor">
+        <path d={star} transform="translate(18 6) scale(2.1)" />
+        <path d={star} transform="translate(286 -4) scale(3)" />
+        <path d={star} transform="translate(232 70) scale(.7)" opacity=".7" />
+        {dust.map(([cx, cy, r]) => <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r={r} opacity=".75" />)}
+      </g>
+    </svg>
   );
 }
 
@@ -870,34 +695,33 @@ function PlayScreen(props: {
   const { shopping, loading, hasCampaign, error, participating, spinPhase, wheelAngle, participationError, result, cardCode, codeStatus, canSpin, cards, collectedIds, collectedCount, raffleEntriesCount, instantPrizeWon, completionReward, target, onChange, onClearResult, onSpin, onRetry, onGo, soundOn, onToggleSound, brandName, resultMerchants } = props;
   const demoCards = cards.filter((c) => /DEMO/i.test(c.publicId)).slice(0, 5);
   const hint = codeStatus === 'repeated'
-      ? 'Ya utilizaste esta posta en esta campaña. Consultar de nuevo recupera tu resultado previo sin sumar jugadas ni chances extra.'
+      ? 'Ya hiciste tu toque en esta esfera. Te mostramos el resultado que obtuviste.'
       : codeStatus === 'new'
         ? instantPrizeWon
-          ? `✓ Posta nueva verificada. Ya tenés tu premio instantáneo de campaña; activarla suma +1 participación al Sorteo Final.`
-          : '✓ Posta verificada y nueva para tu pasaporte. ¡Lista para girar y sumar +1 chance al Sorteo Final!'
-        : 'Ingresá el código impreso debajo del QR de la posta.';
+          ? '✓ Esfera nueva. ¡Lista para hacer tu toque!'
+          : '✓ Esfera nueva. ¡Lista para hacer tu toque!'
+        : 'Ingresá el código impreso debajo del QR de la esfera.';
   const hintTone = codeStatus === 'repeated' ? styles.hintWarn : codeStatus === 'new' ? styles.hintGood : styles.hintNeutral;
   const wheelStatusText = participating
     ? spinPhase === 'accel'
-      ? '¡Girando la ruleta! Verificando posta…'
+      ? 'Haciendo tu toque…'
       : spinPhase === 'cruise'
-        ? '¡A toda velocidad! Consultando beneficios disponibles…'
-        : '¡Frenando en tu resultado!…'
+        ? 'Buscando tu premio…'
+        : 'Ya casi…'
     : result
-      ? (result.status === 'won' ? '★ Beneficio asignado y guardado en tu billetera' : 'Participación registrada en tu recorrido')
+      ? (result.status === 'won' ? '★ Premio guardado en Mis premios' : 'Participación registrada en tu recorrido')
       : cardCode && codeStatus === 'new'
-        ? `Posta ${cardCode} lista · Tocá «Girar y descubrir»`
-        : `Tu pasaporte hoy: ${collectedCount} de ${target} postas · ${raffleEntriesCount} ${raffleEntriesCount === 1 ? 'chance' : 'chances'} Sorteo Final`;
+        ? 'Esfera lista · Tocá «Hacer mi toque»'
+        : `Llevás ${collectedCount} de ${target} toques navideños`;
 
   return (
     <section className={styles.play} aria-labelledby="play-title">
       <div className={styles.screenHead}>
-        <span className={styles.kicker}>{shopping === 'centenario' ? 'RULETA NAVIDEÑA · CENTENARIO' : 'RULETA NAVIDEÑA · UNIPLAZA'}</span>
-        <h2 id="play-title">Girá y descubrí</h2>
+        <h2 id="play-title">Hacé tu toque</h2>
         <ul className={styles.ruleChips} aria-label="Reglas del juego">
-          <li>1 jugada por posta</li>
-          <li>1 premio instantáneo</li>
-          <li>+1 chance por posta nueva</li>
+          <li>1 toque por esfera</li>
+          <li>Premios hasta agotar stock</li>
+          <li>Mayores de 18 años</li>
         </ul>
         <button type="button" className={styles.soundToggle} aria-pressed={soundOn} onClick={onToggleSound}>
           <SoundIcon on={soundOn} />
@@ -933,14 +757,14 @@ function PlayScreen(props: {
 
       <form className={styles.codeForm} onSubmit={(event) => { event.preventDefault(); onSpin(); }}>
         <div className={styles.codeFormHeader}>
-          <label className={styles.label} htmlFor="card-id">Código de tu tarjeta</label>
+          <label className={styles.label} htmlFor="card-id">Código de tu esfera</label>
           {result && <span className={styles.multiPlayBadge}>Podés jugar otro código</span>}
         </div>
         <input
           className={styles.codeInput}
           id="card-id"
           value={cardCode}
-          placeholder={shopping === 'centenario' ? 'Ej.: CEN-DEMO-001' : 'Ej.: UNI-DEMO-001'}
+          placeholder="Código impreso en la esfera"
           onChange={(event) => onChange(event.target.value)}
           maxLength={40}
           disabled={participating || loading}
@@ -951,8 +775,8 @@ function PlayScreen(props: {
         <small id="card-hint" className={`${styles.hint} ${hintTone}`}>{hint}</small>
 
         {demoCards.length > 0 && (
-          <div className={styles.quickCards} aria-label="Tarjetas de demostración disponibles">
-            <span className={styles.quickCardsLabel}>Probar posta rápida:</span>
+          <div className={styles.quickCards} aria-label="Esferas de demostración disponibles">
+            <span className={styles.quickCardsLabel}>Probar esfera rápida:</span>
             <div className={styles.quickCardPills}>
               {demoCards.map((item) => {
                 const isCollected = collectedIds.includes(item.publicId);
@@ -976,14 +800,14 @@ function PlayScreen(props: {
 
         <button type="submit" className={styles.spinButton} disabled={!canSpin || loading}>
           {participating
-            ? 'Girando ruleta…'
+            ? 'Haciendo tu toque…'
             : loading
               ? 'Sincronizando campaña…'
               : !hasCampaign
                 ? 'Campaña no disponible'
                 : result
-                  ? 'Girar con este nuevo código'
-                  : 'Girar y descubrir'}
+                  ? 'Hacer otro toque'
+                  : 'Hacer mi toque'}
         </button>
         <small className={styles.legalMicrocopy}>La animación es representativa; la asignación se valida en tiempo real según stock de campaña.</small>
       </form>
@@ -1022,27 +846,27 @@ function ResultCard({ result, raffleEntriesCount, completionReward, merchants, m
   return (
     <article className={`${styles.resultCard} ${won ? styles.resultWon : styles.resultNone}`} role="status" aria-live="polite">
       <div className={styles.resultHeader}>
-        <span className={styles.resultKicker}>{won ? 'PREMIO CONFIRMADO' : 'SIN PREMIO ESTA VEZ'}</span>
+        <span className={styles.resultKicker}>Esfera de {wishForCard(shopping, result.cardId)}</span>
         <span className={styles.resultCardTag}>{result.cardId}</span>
       </div>
       <h3>{won ? 'Premio confirmado' : 'Participación registrada'}</h3>
       {won && <strong className={styles.resultPrizeSubtitle}>{formattedPrize.title}</strong>}
       {result.alreadyParticipated && (
         <p className={styles.resultDuplicateBanner}>
-          Posta ya registrada anteriormente en esta campaña · Mostramos tu resultado previo sin generar nuevas jugadas ni participaciones duplicadas.
+          Esfera ya registrada anteriormente en esta campaña · Mostramos tu resultado previo sin generar nuevas jugadas ni participaciones duplicadas.
         </p>
       )}
       {!won && result.instantPrizeLimitReached && (
         <p className={styles.resultDuplicateBanner}>
-          Ya obtuviste tu premio instantáneo máximo en esta campaña ({formatPrizeName(result.priorInstantPrize?.name).title}). ¡Esta nueva posta sumó +1 participación verificada para el Sorteo Final!
+          Ya alcanzaste el máximo de premios de esta campaña. ¡Gracias por sumar tu deseo!
         </p>
       )}
       <p>
         {won
           ? result.prize?.description || 'Presentá el código QR en el comercio adherido para hacer efectivo tu beneficio.'
           : result.alreadyParticipated
-            ? 'Este cartel QR ya había sido utilizado. Escaneá otro cartel distinto del shopping para sumar una nueva participación al Sorteo Final.'
-            : 'Esta posta quedó registrada en tu pasaporte y sumó +1 participación para el Sorteo Final. Probá con otra tarjeta del recorrido.'}
+            ? 'Ya habías hecho tu toque en esta esfera. Buscá otra esfera del shopping para volver a participar.'
+            : 'Tu deseo quedó registrado. Esta vez no salió premio: buscá otra esfera y volvé a intentarlo.'}
       </p>
       {won && (
         <p className={styles.resultWhere}>
@@ -1050,13 +874,8 @@ function ResultCard({ result, raffleEntriesCount, completionReward, merchants, m
         </p>
       )}
       {missing === 1 && !completionReward?.unlocked && (
-        <p className={styles.nudge} role="note">¡Te falta 1 posta para completar tu colección!</p>
+        <p className={styles.nudge} role="note">¡Te falta 1 esfera para completar tus toques navideños!</p>
       )}
-      <div className={styles.rafflePillRow}>
-        <span className={styles.raffleEntryBadge}>
-          ★ Participaciones Sorteo Final: <strong>{raffleEntriesCount}</strong> {result.raffleEntryAdded ? '(+1 sumada)' : ''}
-        </span>
-      </div>
       {completionReward?.unlocked && (
         <CompletionRewardCredential completionReward={completionReward} inCard />
       )}
@@ -1085,11 +904,11 @@ function ResultCard({ result, raffleEntriesCount, completionReward, merchants, m
       {won && result.expiresAt && <small className={styles.resultExpiry}>{expiryLabel(result.expiresAt).text}</small>}
 
       <div className={styles.resultActions}>
-        <button type="button" className={styles.resultActionBtn} onClick={onPlayAnother}>Buscar otra tarjeta</button>
+        <button type="button" className={styles.resultActionBtn} onClick={onPlayAnother}>Buscar otra esfera</button>
         {won ? (
           <button type="button" className={styles.resultActionSecondary} onClick={() => onGo('progreso')}>Ver mis cupones QR</button>
         ) : (
-          <button type="button" className={styles.resultActionSecondary} onClick={() => onGo('descubrir')}>Ver postas disponibles</button>
+          <button type="button" className={styles.resultActionSecondary} onClick={() => onGo('descubrir')}>Ver esferas disponibles</button>
         )}
       </div>
       <ShareButton shopping={shopping} brandName={brandName} />
@@ -1122,7 +941,7 @@ function Wheel({ spinning, angle, shopping }: { spinning: boolean; angle: number
       style={angle > 0 ? { transform: `rotate(${angle}deg)` } : undefined}
       viewBox="-104 -104 208 208"
       role="img"
-      aria-label={`Ruleta de campaña de ${shopping === 'centenario' ? 'Centenario' : 'UniPlaza'}`}
+      aria-label={`Ruleta de campaña de ${shopping === 'centenario' ? 'Centenario' : shopping === 'uniplaza' ? 'UniPlaza' : 'Sarmiento'}`}
     >
       <circle r="100" className={styles.wheelOuterRim} />
       <circle r="93" className={styles.wheelRim} />
@@ -1139,7 +958,7 @@ function Wheel({ spinning, angle, shopping }: { spinning: boolean; angle: number
       ))}
       <circle r="24" className={styles.wheelHubGlow} />
       <circle r="20" className={styles.wheelHub} />
-      <text className={styles.hubText} textAnchor="middle" dominantBaseline="middle">{shopping === 'centenario' ? 'C' : 'U'}</text>
+      <text className={styles.hubText} textAnchor="middle" dominantBaseline="middle">{shopping === 'centenario' ? 'C' : shopping === 'uniplaza' ? 'U' : 'S'}</text>
     </svg>
   );
 }
@@ -1156,14 +975,13 @@ function DiscoverScreen({
   return (
     <section className={styles.discover} aria-labelledby="discover-title">
       <div className={styles.screenHead}>
-        <span className={styles.kicker}>{shopping === 'centenario' ? 'RECORRIDO DE POSTAS' : 'MAPA DE ESTACIONES'}</span>
-        <h2 id="discover-title">Tu colección</h2>
-        <p>Cada posta distinta suma un sello a tu pasaporte y +1 participación para el Sorteo Final.</p>
+        <h2 id="discover-title">Tus toques navideños</h2>
+        <p>Cada esfera distinta suma un toque navideño y una nueva oportunidad de premio.</p>
       </div>
 
       {error && (
         <div className={styles.stateAlert} role="alert">
-          <div><strong>No pudimos cargar las postas</strong><span>{error}</span></div>
+          <div><strong>No pudimos cargar las esferas</strong><span>{error}</span></div>
           <button type="button" onClick={onRetry}>Reintentar</button>
         </div>
       )}
@@ -1172,8 +990,8 @@ function DiscoverScreen({
         <div className={styles.collectionCount}>
           <strong>{discovered}<small>/{target}</small></strong>
           <div>
-            <b>{target - discovered > 0 ? `Te faltan ${target - discovered} postas · ${raffleEntriesCount} chances Sorteo Final` : `¡Colección completada! · ${raffleEntriesCount} chances Sorteo Final`}</b>
-            <span>{target - discovered > 0 ? 'Las tarjetas repetidas no suman avance ni chances adicionales' : 'Podés seguir escaneando postas distintas para sumar chances al Sorteo Final'}</span>
+            <b>{target - discovered > 0 ? `Te faltan ${target - discovered} esferas` : '¡Encontraste todas las esferas!'}</b>
+            <span>{target - discovered > 0 ? 'Cada esfera se puede tocar una sola vez' : 'Gracias por sumar todos tus deseos'}</span>
           </div>
         </div>
         <div className={styles.discoverBar} aria-hidden="true">
@@ -1182,13 +1000,13 @@ function DiscoverScreen({
         <CompletionRewardCredential completionReward={completionReward} inCard />
       </div>
 
-      <div className={styles.slotGrid} role="list" aria-label={`Tarjetas: ${discovered} de ${target} descubiertas`}>
+      <div className={styles.slotGrid} role="list" aria-label={`Esferas: ${discovered} de ${target} descubiertas`}>
         {slots.map((publicId, index) => {
           const card = publicId ? allCards.find((item) => item.publicId === publicId) : undefined;
           const locName = formatLocationName(card?.location, index, shopping);
           return (
             <div role="listitem" key={index} className={`${styles.slot} ${publicId ? styles.slotFound : ''}`}>
-              <span className={styles.slotNumber}>POSTA {String(index + 1).padStart(2, '0')}</span>
+              <span className={styles.slotNumber}>ESFERA {String(index + 1).padStart(2, '0')}</span>
               {publicId ? (
                 <>
                   <span className={styles.slotBadgeOk} aria-hidden="true">✓</span>
@@ -1209,9 +1027,8 @@ function DiscoverScreen({
       {/* PISTA ACTIVA */}
       <div className={styles.clueBlock}>
         <div>
-          <span className={styles.clueEyebrow}>{campaign?.clue?.forNextCard ? 'PISTA PARA TU PRÓXIMA POSTA' : 'PISTA DEL DÍA'}</span>
-          <b>¿Dónde está la próxima posta?</b>
-          <p>{campaign?.clue?.forNextCard ? 'Cada posta que encontrás desbloquea la pista de la siguiente.' : 'Desplegá la orientación activa del shopping para encontrar tu siguiente código.'}</p>
+          <b>¿Dónde está la próxima esfera?</b>
+          <p>{campaign?.clue?.forNextCard ? 'Cada esfera que encontrás desbloquea la pista de la siguiente.' : 'Desplegá la orientación activa del shopping para encontrar tu siguiente código.'}</p>
         </div>
         <button type="button" onClick={onToggleClue} aria-expanded={showClue}>
           {showClue ? 'Ocultar pista' : 'Revelar pista'}
@@ -1223,10 +1040,10 @@ function DiscoverScreen({
         )}
       </div>
 
-      {/* MAPA POR ZONAS: avance por sector sin revelar la ubicación exacta de cada posta */}
+      {/* MAPA POR ZONAS: avance por sector sin revelar la ubicación exacta de cada esfera */}
       {Boolean(campaign?.zones?.length) && (
         <section className={styles.zoneMap} aria-labelledby="zones-title">
-          <h3 id="zones-title">Postas por zona</h3>
+          <h3 id="zones-title">Esferas por zona</h3>
           <ul>
             {campaign!.zones!.map((zone) => (
               <li key={zone.name} className={zone.found >= zone.total ? styles.zoneDone : ''}>
@@ -1239,11 +1056,11 @@ function DiscoverScreen({
         </section>
       )}
 
-      {/* DIRECTORIO INTERACTIVO DE POSTAS DEL SHOPPING */}
+      {/* DIRECTORIO INTERACTIVO DE ESFERAS DEL SHOPPING */}
       {allCards.length > 0 && (
         <div className={styles.stationDirectory}>
           <div className={styles.directoryHead}>
-            <h3>Postas habilitadas en el shopping</h3>
+            <h3>Esferas habilitadas en el shopping</h3>
             <span>{allCards.length} puntos</span>
           </div>
           <ul className={styles.stationList}>
@@ -1256,7 +1073,7 @@ function DiscoverScreen({
                     <small>Código: <code>{card.publicId}</code></small>
                   </div>
                   <button type="button" className={styles.stationPlayBtn} onClick={() => onSelectCard(card.publicId)}>
-                    {visited ? 'Volver a girar' : 'Usar código →'}
+                    {visited ? 'Ver mi resultado' : 'Usar código →'}
                   </button>
                 </li>
               );
@@ -1266,7 +1083,7 @@ function DiscoverScreen({
       )}
 
       <button type="button" className={styles.secondaryWide} onClick={() => onGo('jugar')}>
-        Ir a la ruleta manual
+        Ingresar un código
       </button>
     </section>
   );
@@ -1284,7 +1101,7 @@ function PrizesScreen({
   if (loading) {
     return (
       <section className={styles.prizes} aria-labelledby="prizes-title">
-        <div className={styles.screenHead}><span className={styles.kicker}>Catálogo</span><h2 id="prizes-title">Premios</h2><p>Cargando beneficios y stock en tiempo real…</p></div>
+        <div className={styles.screenHead}><h2 id="prizes-title">Premios</h2><p>Cargando beneficios y stock en tiempo real…</p></div>
         <div className={styles.skeletonStack} role="status" aria-label="Cargando premios">
           <div className={styles.skeletonHero} />
           <div className={styles.skeletonRow} />
@@ -1297,7 +1114,7 @@ function PrizesScreen({
   if (error) {
     return (
       <section className={styles.prizes} aria-labelledby="prizes-title">
-        <div className={styles.screenHead}><span className={styles.kicker}>Catálogo</span><h2 id="prizes-title">Premios</h2></div>
+        <div className={styles.screenHead}><h2 id="prizes-title">Premios</h2></div>
         <div className={styles.stateAlert} role="alert">
           <div><strong>No pudimos cargar el catálogo</strong><span>{error}</span></div>
           <button type="button" onClick={onRetry}>Reintentar</button>
@@ -1309,7 +1126,7 @@ function PrizesScreen({
   if (!prizes.length) {
     return (
       <section className={styles.prizes} aria-labelledby="prizes-title">
-        <div className={styles.screenHead}><span className={styles.kicker}>Catálogo</span><h2 id="prizes-title">Premios</h2></div>
+        <div className={styles.screenHead}><h2 id="prizes-title">Premios</h2></div>
         <div className={styles.emptyCampaignBox} role="status">
           <strong>{hasCampaign ? 'Sin beneficios publicados' : 'Campaña en preparación'}</strong>
           <p>{hasCampaign ? 'Esta campaña aún no tiene premios visibles en el catálogo público.' : 'Los beneficios y descuentos se publicarán acá apenas comience la campaña activa.'}</p>
@@ -1324,7 +1141,6 @@ function PrizesScreen({
   return (
     <section className={styles.prizes} aria-labelledby="prizes-title">
       <div className={styles.screenHead}>
-        <span className={styles.kicker}>{shopping === 'centenario' ? 'REGALOS DE NAVIDAD' : 'PREMIOS DE NAVIDAD'}</span>
         <h2 id="prizes-title">Premios</h2>
         <p>Stock actualizado en tiempo real. Tocá cualquier beneficio para ver cómo canjearlo en los locales.</p>
       </div>
@@ -1366,7 +1182,6 @@ function PrizesScreen({
                   {prize.imageUrl ? <Image src={prize.imageUrl} alt="" fill sizes="88px" unoptimized /> : <GiftArt shopping={shopping} />}
                 </span>
                 <span className={styles.prizeRowBody}>
-                  <small className={styles.prizeRowKicker}>{meta.tag}</small>
                   <strong>{meta.title}</strong>
                   <em className={isAvailable(prize) ? styles.stockOk : styles.stockOut}>
                     {isAvailable(prize) ? `Quedan ${prize.remainingStock} disponibles` : 'Agotado'}
@@ -1398,7 +1213,7 @@ function PrizeDetail({ prize, shopping, rulesUrl, onPlay }: { prize: Prize; shop
       <p className={styles.muted}>{prize.description || 'Beneficio sujeto a disponibilidad de stock de la campaña activa.'}</p>
       <div className={styles.conditions}>
         <b>Cómo obtener y canjear este beneficio</b>
-        <p>1. Escaneá una posta QR/NFC o ingresá su código en la sección Jugar.<br />2. Si la ruleta te asigna este beneficio, recibirás un voucher QR único en el acto.<br />3. Presentalo en el local adherido antes de su fecha de vencimiento.</p>
+        <p>1. Escaneá una esfera QR/NFC o ingresá su código en la sección Jugar.<br />2. Si tu toque tiene premio, recibís un código QR en el acto.<br />3. Presentalo en el local adherido antes de su fecha de vencimiento.</p>
         <p><b>Dónde canjearlo:</b> {formatMerchants(prize.merchants, 6) ?? 'consultá en atención al cliente del shopping.'}</p>
         {rulesUrl && <a href={rulesUrl} target="_blank" rel="noreferrer">Consultar bases y condiciones legales ↗</a>}
       </div>
@@ -1417,9 +1232,8 @@ function ProgressScreen({
   return (
     <section className={styles.progress} aria-labelledby="progress-title">
       <div className={styles.screenHead}>
-        <span className={styles.kicker}>BILLETERA Y RECORRIDO</span>
         <h2 id="progress-title">Mi progreso</h2>
-        <p>Tus cupones QR listos para presentar en caja, tu pasaporte y tus chances para el Sorteo Final en {shoppingName}.</p>
+        <p>Tus premios listos para mostrar en el local y tus toques navideños en {shoppingName}.</p>
       </div>
 
       {/* BILLETERA DE CUPONES QR PRIMERO PARA ACCESO INMEDIATO EN CAJA */}
@@ -1436,16 +1250,16 @@ function ProgressScreen({
         </svg>
         <div className={styles.ringText}>
           <strong>{collected}/{target}</strong>
-          <span>postas</span>
+          <span>toques</span>
         </div>
         <div className={styles.ringCopy}>
-          <b>{complete ? '¡Colección completada!' : 'Pasaporte en curso'} · {raffleEntriesCount} {raffleEntriesCount === 1 ? 'chance' : 'chances'}</b>
+          <b>{complete ? '¡Encontraste todas las esferas!' : 'Seguí buscando esferas'}</b>
           <p>
             {instantPrizeWon
-              ? `Premio instantáneo de campaña obtenido (${formatPrizeName(instantPrizeWon.name).title}). Tenés ${raffleEntriesCount} ${raffleEntriesCount === 1 ? 'participación acumulada' : 'participaciones acumuladas'} para el Sorteo Final.`
+              ? `Ya ganaste: ${formatPrizeName(instantPrizeWon.name).title}. Seguí buscando esferas para más oportunidades.`
               : complete
-                ? `Reuniste todas las postas requeridas en ${shoppingName} y sumaste ${raffleEntriesCount} chances para el Sorteo Final.`
-                : `Te faltan ${Math.max(0, target - collected)} postas distintas para completar el álbum. Cada posta suma +1 chance al Sorteo Final.`}
+                ? `Encontraste todas las esferas de ${shoppingName}.`
+                : `Te faltan ${Math.max(0, target - collected)} esferas para completar tus toques navideños.`}
           </p>
         </div>
       </div>
@@ -1453,30 +1267,32 @@ function ProgressScreen({
       <div className={styles.achievements} aria-label="Insignias de campaña">
         <div className={collected >= 1 ? styles.achieved : styles.locked}>
           <b>{collected >= 1 ? '✓' : '01'}</b>
-          <span>Primera posta</span>
+          <span>Primera esfera</span>
         </div>
         <div className={complete ? styles.achieved : styles.locked}>
           <b>{complete ? '★' : '03'}</b>
-          <span>Pasaporte completo</span>
+          <span>Recorrido completo</span>
         </div>
         <div className={wonPrize ? styles.achieved : styles.locked}>
           <b>{wonPrize ? '✦' : 'QR'}</b>
-          <span>Voucher ganado</span>
+          <span>Premio ganado</span>
         </div>
       </div>
 
-      <div className={styles.rewardBox}>
-        <b>{completionReward?.title || 'Beneficio por completar el pasaporte'}</b>
-        <p>{completionReward?.terms || unlockText}</p>
-      </div>
+      {completionReward?.enabled && (
+        <div className={styles.rewardBox}>
+          <b>{completionReward.title || 'Beneficio por completar el recorrido'}</b>
+          <p>{completionReward.terms || unlockText}</p>
+        </div>
+      )}
 
       <div className={styles.linkRow}>
         {rulesUrl ? (
           <a href={rulesUrl} target="_blank" rel="noreferrer">Bases y condiciones ↗</a>
         ) : (
-          <span className={styles.muted}>Temporada oficial · {shoppingName}</span>
+          <span className={styles.muted}>{shoppingName}</span>
         )}
-        <button type="button" onClick={() => onGo('jugar')}>Cargar otra tarjeta →</button>
+        <button type="button" onClick={() => onGo('jugar')}>Hacer otro toque →</button>
       </div>
     </section>
   );
@@ -1519,12 +1335,12 @@ function GiftArt({ shopping }: { shopping: ShoppingBrandId }) {
   );
 }
 
-// Franja de estado de Inicio: muestra un solo mensaje, el más útil. Primero el empujón de "te falta 1 posta";
+// Franja de estado de Inicio: muestra un solo mensaje, el más útil. Primero el empujón de "te falta 1 esfera";
 // si no aplica, el cierre de campaña cuando falta poco. Ambos salen de datos reales.
 function HomeStatusStrip({ missing, endsAt, onGo }: { missing: number; endsAt?: string; onGo: (view: View) => void }) {
   if (missing === 1) {
     return <div className={styles.statusStrip} role="note">
-      <span>¡Te falta 1 posta para completar tu colección!</span>
+      <span>¡Te falta 1 esfera para completar tus toques navideños!</span>
       <button type="button" onClick={() => onGo('descubrir')}>Buscarla</button>
     </div>;
   }
@@ -1538,9 +1354,9 @@ function ShareButton({ shopping, brandName }: { shopping: ShoppingBrandId; brand
   const [copied, setCopied] = useState(false);
   async function share() {
     const url = `${window.location.origin}/${shopping}`;
-    const text = `Estoy jugando a Navidad Mágica en ${brandName}: buscá las postas y girá la ruleta.`;
+    const text = `Estoy participando del Toque Navideño en ${brandName}: encontrá las esferas con deseos y llevate un premio.`;
     if (typeof navigator.share === 'function') {
-      try { await navigator.share({ title: `Navidad Mágica · ${brandName}`, text, url }); } catch { /* la persona canceló */ }
+      try { await navigator.share({ title: `Toque Navideño · ${brandName}`, text, url }); } catch { /* la persona canceló */ }
       return;
     }
     try {
@@ -1657,57 +1473,6 @@ function SoundIcon({ on }: { on: boolean }) {
     <path d="M11 5 6 9H3v6h3l5 4z" />
     {on ? <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" /> : <path d="m22 9-6 6M16 9l6 6" />}
   </svg>;
-}
-
-// Invitación a instalar la PWA. Chrome/Edge/Android disparan beforeinstallprompt; iOS Safari no, así que se muestra una guía manual.
-const INSTALL_DISMISSED_KEY = 'navidad-install-dismissed';
-
-type BeforeInstallPromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }> };
-
-function InstallPrompt({ shopping }: { shopping: ShoppingBrandId }) {
-  const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(null);
-  const [mode, setMode] = useState<'hidden' | 'install' | 'ios'>('hidden');
-
-  useEffect(() => {
-    let dismissed = false;
-    try { dismissed = window.localStorage.getItem(INSTALL_DISMISSED_KEY) === shopping; } catch { dismissed = false; }
-    const standalone = window.matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
-    if (dismissed || standalone) return;
-    const onPrompt = (event: Event) => { event.preventDefault(); setDeferred(event as BeforeInstallPromptEvent); setMode('install'); };
-    const onInstalled = () => setMode('hidden');
-    window.addEventListener('beforeinstallprompt', onPrompt);
-    window.addEventListener('appinstalled', onInstalled);
-    const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent) && !/crios|fxios|edgios/i.test(navigator.userAgent);
-    if (isIos) setMode('ios');
-    return () => {
-      window.removeEventListener('beforeinstallprompt', onPrompt);
-      window.removeEventListener('appinstalled', onInstalled);
-    };
-  }, [shopping]);
-
-  if (mode === 'hidden') return null;
-
-  function dismiss() {
-    try { window.localStorage.setItem(INSTALL_DISMISSED_KEY, shopping); } catch { /* sin almacenamiento: solo se oculta en esta visita */ }
-    setMode('hidden');
-  }
-
-  async function install() {
-    if (!deferred) return;
-    await deferred.prompt();
-    const choice = await deferred.userChoice;
-    if (choice.outcome === 'accepted') setMode('hidden');
-    setDeferred(null);
-  }
-
-  return <aside className={styles.installBar} aria-label="Instalar la aplicación">
-    <div>
-      <strong>Tenela a mano</strong>
-      <span>{mode === 'ios' ? 'Tocá Compartir y después “Agregar a inicio” para instalarla.' : 'Instalala en tu celular para volver a la campaña en un toque.'}</span>
-    </div>
-    {mode === 'install' && <button type="button" className={styles.installButton} onClick={install}>Instalar</button>}
-    <button type="button" className={styles.installDismiss} onClick={dismiss}>Ahora no</button>
-  </aside>;
 }
 
 function Icon({ name }: { name: View | 'admin' }) {

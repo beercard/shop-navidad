@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Toque Navideño · Cómo funciona</title>
+<style>
+  @page { size: A4; margin: 14mm 15mm; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 10.5pt/1.45 "Segoe UI", Arial, sans-serif; color: #2a1c1c; }
+  header { padding: 16px 20px; border-radius: 12px; color: #fff; background: linear-gradient(150deg, #8e0b16, #c1121f 55%, #d81b24); }
+  header h1 { margin: 0; font-size: 21pt; line-height: 1.1; }
+  header h1 em { font-family: Georgia, serif; color: #ecd3a2; }
+  header p { margin: 6px 0 0; font-size: 10.5pt; opacity: .95; }
+  h2 { margin: 16px 0 6px; font-size: 12.5pt; color: #8e0b16; }
+  p { margin: 0 0 6px; }
+  ol, ul { margin: 0 0 4px; padding-left: 18px; }
+  li { margin-bottom: 3px; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 22px; }
+  .box { padding: 10px 12px; border-radius: 10px; background: #f6f3ec; border: 1px solid #e6dcc8; }
+  .warn { background: #fff4e5; border-color: #f0c98b; }
+  code { font: 9.5pt Consolas, monospace; background: #f1ebe0; padding: 1px 4px; border-radius: 4px; }
+  table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
+  th, td { padding: 4px 6px; border-bottom: 1px solid #e6dcc8; text-align: left; }
+  th { color: #8e0b16; font-weight: 700; }
+  td.id { font-family: Consolas, monospace; }
+  .break { page-break-before: always; }
+  footer { margin-top: 10px; font-size: 8.5pt; color: #6b5a5a; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Llegó el Toque <em>Navideño</em></h1>
+  <p>Cómo funciona el sistema con los carteles QR + NFC · Centenario, UniPlaza y Sarmiento · 1 al 24 de diciembre de 2026</p>
+</header>
+
+<h2>1. La idea en una línea</h2>
+<p>En cada shopping hay <b>10 esferas</b> (carteles). Cada esfera lleva un deseo —Paz, Amor, Salud, Felicidad o Éxitos—, un código QR y una etiqueta NFC. La persona la encuentra, hace su <b>toque</b> con el celular y puede ganar un premio de un local adherido.</p>
+
+<div class="cols">
+<div>
+<h2>2. Qué hace el cliente</h2>
+<ol>
+  <li><b>Escanea el QR</b> con la cámara o <b>acerca el celular</b> a la esfera (NFC). Se abre la página del shopping: no hay que instalar nada.</li>
+  <li>La primera vez completa un formulario: <b>nombre, apellido, DNI y celular</b>, y confirma que es mayor de 18 años y acepta las bases.</li>
+  <li>Toca <b>«Hacer mi toque»</b> y ve el resultado al instante.</li>
+  <li>Si ganó, recibe un <b>código con QR</b> y lo muestra en el local para retirar el premio.</li>
+</ol>
+<p>En las siguientes esferas no vuelve a cargar datos: el celular queda reconocido. Si cambia de teléfono, ingresa el mismo DNI y celular y recupera sus premios.</p>
+</div>
+<div>
+<h2>3. Reglas del juego</h2>
+<ul>
+  <li><b>Un toque por esfera y por persona.</b> Repetir la misma esfera solo muestra el resultado anterior.</li>
+  <li><b>Se puede ganar en todas las esferas</b>: hasta 10 oportunidades por shopping.</li>
+  <li>Cada premio tiene <b>stock total</b> y <b>tope por día</b> (ej.: 100 entradas de cine, 3 por día). Agotado el tope del día, ese premio vuelve a salir al día siguiente.</li>
+  <li>Una misma persona no gana dos veces el mismo premio (configurable en cada premio).</li>
+  <li>La identidad es el <b>DNI</b>: un DNI, una participación por esfera, aunque use otro celular.</li>
+  <li>Solo <b>mayores de 18 años</b>. Vigencia: 1/12 al 24/12/2026 o hasta agotar stock.</li>
+</ul>
+</div>
+</div>
+
+<h2>4. Cómo están armados los carteles</h2>
+<p>Cada cartel tiene un identificador de 5 caracteres y dos direcciones que llevan al mismo lugar; el final (<code>?c=qr</code> o <code>?c=nfc</code>) solo indica por dónde entró la persona.</p>
+<p class="box">QR: <code>https://shop-navidad.vercel.app/centenario/uaksn?c=qr</code><br>NFC: <code>https://shop-navidad.vercel.app/centenario/uaksn?c=nfc</code></p>
+<p>Los 30 identificadores de la hoja de control ya están cargados en el sistema (tabla en la página 2). La columna «Ubicación» de la hoja se completa al colgarlos y se carga en el panel para saber dónde está cada esfera.</p>
+
+<div class="cols">
+<div>
+<h2>5. Qué hace el local comercial</h2>
+<ol>
+  <li>Entra a <code>/merchant</code> con el usuario y clave de su local.</li>
+  <li>Toca <b>«Validar premio»</b>: escanea el QR del cliente o escribe el código.</li>
+  <li>Verde = válido: entrega el premio y confirma. Rojo = ya canjeado, vencido o de otro local.</li>
+</ol>
+<p>Cada código sirve una sola vez y queda registrado con día, hora y local.</p>
+</div>
+<div>
+<h2>6. Qué hace la administración</h2>
+<ul>
+  <li>Entra a <code>/admin</code> (una cuenta general y una por shopping).</li>
+  <li>Carga los <b>premios</b>: nombre, stock, tope por día y qué locales lo entregan.</li>
+  <li>Ve participantes, premios entregados y canjes; puede pausar un cartel o la campaña.</li>
+</ul>
+</div>
+</div>
+
+<h2 style="page-break-before:always">7. Pendiente antes del 1 de diciembre</h2>
+<div class="box warn">
+<ul>
+  <li><b>Cargar los premios</b> de cada shopping con su stock y tope diario. Sin premios cargados, los toques se registran pero no entregan nada.</li>
+  <li>Completar la <b>ubicación</b> de cada cartel al colgarlo.</li>
+  <li>Enviar la lista de <b>marcas adheridas de Sarmiento</b> (Centenario tiene 42 y UniPlaza 14 ya cargadas).</li>
+  <li>Publicar las <b>bases y condiciones</b> en el sitio de cada shopping (el formulario enlaza ahí).</li>
+  <li>Entregar a cada local su <b>usuario y clave</b> (archivo de credenciales aparte).</li>
+</ul>
+</div>
+
+
+<h2>Carteles cargados (hoja de control)</h2>
+<table id="carteles"></table>
+<footer>La dirección de cada cartel es <code>https://shop-navidad.vercel.app/&lt;shopping&gt;/&lt;id&gt;</code> con <code>?c=qr</code> o <code>?c=nfc</code>. Los deseos se repiten en el mismo orden cada cinco carteles.</footer>
+
+<script>
+  const ids = {
+    Centenario: ['uaksn','szeuc','htt4j','ze62m','gnxt6','23nah','cv46u','dfdyt','4dd5j','ut9gr'],
+    UniPlaza: ['jasnb','59mda','k8f2w','mn4m6','gw38d','jh8pe','z6p5q','wvgja','gvjvj','hzsdw'],
+    Sarmiento: ['zu9ug','4ry7c','kwxyb','xv6mt','h7m2v','9eavp','2pjsn','gbzcc','uerbv','2negx'],
+  };
+  const wishes = ['Paz','Amor','Salud','Felicidad','Éxitos'];
+  let html = '<tr><th>Cartel</th><th>Deseo</th><th>Centenario</th><th>UniPlaza</th><th>Sarmiento</th><th>Ubicación (a completar)</th></tr>';
+  for (let i = 0; i < 10; i++) html += `<tr><td>${String(i + 1).padStart(2, '0')}</td><td>${wishes[i % 5]}</td><td class="id">${ids.Centenario[i]}</td><td class="id">${ids.UniPlaza[i]}</td><td class="id">${ids.Sarmiento[i]}</td><td></td></tr>`;
+  document.getElementById('carteles').innerHTML = html;
+</script>
+</body>
+</html>

@@ -9,6 +9,8 @@ import { sha256 } from '@/lib/security';
 
 const schema = z.object({ merchantSlug: z.string().trim().min(1).max(80).optional(), code: z.string().trim().min(8).max(40).transform((value) => value.replace(/\s+/g, '').toUpperCase()).pipe(z.string().regex(/^[A-Z0-9-]{8,40}$/)) });
 
+const noStore = { 'Cache-Control': 'private, no-store' };
+
 export async function POST(request: NextRequest) {
   if (!process.env.DATABASE_URL) return serviceUnavailable();
   try {
@@ -33,20 +35,49 @@ export async function POST(request: NextRequest) {
             name: true,
             description: true,
             active: true,
-            merchants: { select: { merchantId: true } },
+            merchants: { select: { merchantId: true, merchant: { select: { name: true, active: true } } } },
           },
         },
         campaign: { select: { name: true, status: true, startsAt: true, endsAt: true } },
+        // Datos de apoyo para el mostrador: solo el primer nombre y el comercio que ya canjeó (mismo shopping).
+        participation: { select: { participant: { select: { firstName: true } } } },
+        redeemedMerchant: { select: { name: true } },
       },
     });
-    if (!redeemCode) return NextResponse.json({ error: 'Código inválido.', code: 'INVALID_CODE' }, { status: 404 });
+    if (!redeemCode) {
+      // El código puede ser real pero de otro shopping de la campaña: se avisa sin revelar nada más que el nombre del shopping.
+      const elsewhere = await prisma.redeemCode.findUnique({ where: { codeHash: sha256(input.code) }, select: { shopping: { select: { name: true } } } });
+      if (elsewhere) return NextResponse.json({ error: `Este cupón es de ${elsewhere.shopping.name}. No se puede canjear en este shopping.`, code: 'OTHER_SHOPPING', shoppingName: elsewhere.shopping.name }, { status: 404, headers: noStore });
+      return NextResponse.json({ error: 'Código inválido.', code: 'INVALID_CODE' }, { status: 404, headers: noStore });
+    }
+    const prize = { name: redeemCode.prize.name };
     const isAuthorized = redeemCode.prize.merchants.some((m) => m.merchantId === scope.merchant.id);
-    if (!isAuthorized) return NextResponse.json({ error: 'Premio no habilitado para este comercio.', code: 'MERCHANT_NOT_AUTHORIZED' }, { status: 403 });
-    if (redeemCode.status === 'REDEEMED') return NextResponse.json({ error: 'Cupón ya utilizado.', code: 'ALREADY_REDEEMED', redeemedAt: redeemCode.redeemedAt }, { status: 409 });
+    if (!isAuthorized) {
+      const merchants = redeemCode.prize.merchants.filter((m) => m.merchant.active).map((m) => m.merchant.name).sort((a, b) => a.localeCompare(b, 'es')).slice(0, 6);
+      return NextResponse.json({ error: 'Premio no habilitado para este comercio.', code: 'MERCHANT_NOT_AUTHORIZED', prize, merchants }, { status: 403, headers: noStore });
+    }
+    if (redeemCode.status === 'REDEEMED') {
+      return NextResponse.json({
+        error: 'Cupón ya utilizado.',
+        code: 'ALREADY_REDEEMED',
+        redeemedAt: redeemCode.redeemedAt,
+        redeemedHere: redeemCode.redeemedMerchantId === scope.merchant.id,
+        redeemedMerchantName: redeemCode.redeemedMerchant?.name ?? null,
+        prize,
+      }, { status: 409, headers: noStore });
+    }
     const now = new Date();
-    if (redeemCode.status === 'REVOKED') return NextResponse.json({ error: 'Cupón anulado. Pedile al cliente que consulte con el shopping.', code: 'CODE_REVOKED' }, { status: 410 });
-    if (redeemCode.status !== 'ISSUED' || redeemCode.expiresAt <= now) return NextResponse.json({ error: 'Cupón vencido.', code: 'CODE_EXPIRED' }, { status: 410 });
-    if (!redeemCode.prize.active || redeemCode.campaign.status !== 'ACTIVE' || redeemCode.campaign.startsAt > now || redeemCode.campaign.endsAt <= now) return NextResponse.json({ error: 'La campaña o el premio ya no están vigentes.', code: 'OFFER_UNAVAILABLE' }, { status: 410 });
-    return NextResponse.json({ valid: true, prize: { name: redeemCode.prize.name, description: redeemCode.prize.description }, campaign: redeemCode.campaign.name, expiresAt: redeemCode.expiresAt.toISOString(), maskedCode: `••••-${input.code.slice(-4)}` }, { headers: { 'Cache-Control': 'private, no-store' } });
+    if (redeemCode.status === 'REVOKED') return NextResponse.json({ error: 'Cupón anulado. Pedile al cliente que consulte con el shopping.', code: 'CODE_REVOKED', prize }, { status: 410, headers: noStore });
+    if (redeemCode.status !== 'ISSUED' || redeemCode.expiresAt <= now) return NextResponse.json({ error: 'Cupón vencido.', code: 'CODE_EXPIRED', expiresAt: redeemCode.expiresAt.toISOString(), prize }, { status: 410, headers: noStore });
+    if (!redeemCode.prize.active || redeemCode.campaign.status !== 'ACTIVE' || redeemCode.campaign.startsAt > now || redeemCode.campaign.endsAt <= now) return NextResponse.json({ error: 'La campaña o el premio ya no están vigentes.', code: 'OFFER_UNAVAILABLE', prize }, { status: 410, headers: noStore });
+    const firstName = redeemCode.participation.participant.firstName?.trim().split(/\s+/)[0] || null;
+    return NextResponse.json({
+      valid: true,
+      prize: { name: redeemCode.prize.name, description: redeemCode.prize.description },
+      campaign: redeemCode.campaign.name,
+      expiresAt: redeemCode.expiresAt.toISOString(),
+      maskedCode: `••••-${input.code.slice(-4)}`,
+      participant: { firstName },
+    }, { headers: noStore });
   } catch (error) { return apiError(error); }
 }

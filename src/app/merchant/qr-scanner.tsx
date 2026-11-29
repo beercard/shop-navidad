@@ -1,93 +1,116 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type Ref } from "react";
 import { BrowserQRCodeReader, type IScannerControls } from "@zxing/browser";
-import { AlertIcon, ScanIcon, SpinnerIcon, SwitchCameraIcon } from "./icons";
+import { AlertIcon, KeyboardIcon, ScanIcon, SpinnerIcon, SwitchCameraIcon } from "./icons";
 import { haptics } from "./haptics";
 import styles from "./merchant.module.css";
 
-export function QrScanner({ onCode, onClose, onError }: { onCode: (value: string) => void; onClose: () => void; onError: (message: string) => void }) {
+type Props = {
+  /** Texto leído del QR, sin interpretar. */
+  onCode: (value: string) => void;
+  /** Cerrar el escáner y volver a escribir el código. */
+  onManual: () => void;
+  /** Cerrar el escáner sin validar nada. */
+  onCancel: () => void;
+  headingRef?: Ref<HTMLHeadingElement>;
+};
+
+function cameraMessage(cause: unknown) {
+  const name = cause instanceof DOMException ? cause.name : "";
+  if (name === "NotAllowedError" || name === "SecurityError") return { title: "La cámara está bloqueada", text: "El navegador no tiene permiso para usar la cámara. Podés escribir el código ahora mismo, o habilitar la cámara desde el candado de la barra de direcciones y volver a intentar." };
+  if (name === "NotFoundError" || name === "DevicesNotFoundError" || name === "OverconstrainedError") return { title: "No encontramos una cámara", text: "Este dispositivo no tiene una cámara disponible. Escribí el código que figura debajo del QR del cliente." };
+  if (name === "NotReadableError" || name === "TrackStartError" || name === "AbortError") return { title: "La cámara está ocupada", text: "Otra aplicación la está usando. Cerrala y volvé a intentar, o escribí el código." };
+  return { title: "No pudimos abrir la cámara", text: "Volvé a intentar o escribí el código que figura debajo del QR del cliente." };
+}
+
+/**
+ * Escáner de QR. Se abre con la cámara ya encendida (sin un toque extra) y, si la cámara falla o no hay permiso,
+ * deja a un toque la alternativa de escribir el código.
+ */
+export function QrScanner({ onCode, onManual, onCancel, headingRef }: Props) {
   const video = useRef<HTMLVideoElement>(null);
   const controls = useRef<IScannerControls | null>(null);
-  const readOnce = useRef(false);
+  const attempt = useRef(0);
+  const onCodeRef = useRef(onCode);
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [deviceId, setDeviceId] = useState("");
-  const [starting, setStarting] = useState(false);
-  const [scanning, setScanning] = useState(false);
-  const [cameraError, setCameraError] = useState("");
+  const [state, setState] = useState<"starting" | "scanning" | "paused" | "error">("starting");
+  const [problem, setProblem] = useState<{ title: string; text: string } | null>(null);
 
-  function stop() {
+  useEffect(() => { onCodeRef.current = onCode; }, [onCode]);
+
+  const release = useCallback(() => {
+    attempt.current += 1;
     controls.current?.stop();
     controls.current = null;
-    setScanning(false);
-  }
+  }, []);
 
-  async function start(requestedDeviceId?: string) {
-    stop();
-    setCameraError("");
-    onError("");
-    readOnce.current = false;
+  const start = useCallback(async (requestedDeviceId?: string) => {
+    release();
+    const current = attempt.current;
+    setProblem(null);
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
-      setCameraError("La cámara necesita una conexión segura (HTTPS). Podés ingresar el código manualmente.");
+      setProblem({ title: "La cámara no está disponible", text: "Este navegador no permite usar la cámara en esta página. Escribí el código que figura debajo del QR del cliente." });
+      setState("error");
       return;
     }
     if (!video.current) return;
-    setStarting(true);
+    setState("starting");
     try {
       const reader = new BrowserQRCodeReader();
-      controls.current = await reader.decodeFromVideoDevice(requestedDeviceId, video.current, (result, _error, readerControls) => {
-        if (!result || readOnce.current) return;
-        readOnce.current = true;
+      const started = await reader.decodeFromVideoDevice(requestedDeviceId, video.current, (result, _error, readerControls) => {
+        if (!result || current !== attempt.current) return;
+        attempt.current += 1;
         readerControls.stop();
         controls.current = null;
-        setScanning(false);
         haptics.scan();
-        onCode(result.getText());
+        onCodeRef.current(result.getText());
       });
-      setScanning(true);
-      setDevices(await BrowserQRCodeReader.listVideoInputDevices());
+      // Si mientras se abría la cámara se cerró el escáner (o se pidió otra cámara), se apaga esta.
+      if (current !== attempt.current) { started.stop(); return; }
+      controls.current = started;
+      setState("scanning");
       setDeviceId(requestedDeviceId ?? "");
+      BrowserQRCodeReader.listVideoInputDevices().then((found) => { if (current === attempt.current) setDevices(found); }).catch(() => undefined);
     } catch (cause) {
-      const name = cause instanceof DOMException ? cause.name : "";
-      const message = name === "NotAllowedError" || name === "SecurityError"
-        ? "No se habilitó el permiso de cámara. Activalo en los ajustes del navegador o ingresá el código manualmente."
-        : name === "NotFoundError" || name === "DevicesNotFoundError"
-          ? "No encontramos una cámara disponible en este dispositivo. Podés ingresar el código manualmente."
-          : name === "NotReadableError" || name === "TrackStartError"
-            ? "La cámara está ocupada por otra aplicación. Cerrala y volvé a intentar, o ingresá el código."
-            : "No pudimos iniciar la cámara. Revisá los permisos o ingresá el código manualmente.";
-      setCameraError(message);
-      stop();
-    } finally { setStarting(false); }
-  }
+      if (current !== attempt.current) return;
+      setProblem(cameraMessage(cause));
+      setState("error");
+    }
+  }, [release]);
 
   useEffect(() => {
-    const release = () => { controls.current?.stop(); controls.current = null; };
-    const onHidden = () => { if (document.hidden) { release(); setScanning(false); } };
-    document.addEventListener("visibilitychange", onHidden);
-    return () => { document.removeEventListener("visibilitychange", onHidden); release(); };
-  }, []);
+    // La cámara se enciende al abrir el escáner: es lo único que la persona vino a hacer en esta pantalla.
+    const timer = window.setTimeout(() => { void start(); }, 0);
+    const onVisibility = () => {
+      if (document.hidden) { release(); setState((value) => value === "error" ? value : "paused"); }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => { window.clearTimeout(timer); document.removeEventListener("visibilitychange", onVisibility); release(); };
+  }, [start, release]);
 
-  const status = starting ? "Abriendo la cámara…" : scanning ? "" : "Cámara apagada";
+  const scanning = state === "scanning";
 
   return <section className={styles.scanner} aria-labelledby="scanner-title">
-    <div className={styles.scannerHead}>
-      <h2 id="scanner-title">Escaneá el QR</h2>
-      <button className={`${styles.button} ${styles.buttonSecondary}`} style={{ minHeight: 48, padding: "8px 18px", fontSize: 16 }} type="button" onClick={() => { stop(); onClose(); }}>Cerrar</button>
-    </div>
+    <h1 id="scanner-title" ref={headingRef} tabIndex={-1} className={styles.screenTitle}>Escaneá el QR del cliente</h1>
+    <p className={styles.lead}>Pedile que abra su cupón y apuntá la cámara al código. Se lee solo.</p>
+
     <div className={styles.cameraFrame} data-scanning={scanning}>
-      <video ref={video} muted playsInline aria-label="Vista de la cámara para escanear el código QR" />
-      <span className={styles.cameraGuide} aria-hidden="true"><i /></span>
-      {!scanning && <div className={styles.cameraPlaceholder} role="status">{starting ? <SpinnerIcon className={styles.spin} width={20} height={20} /> : null}{status}</div>}
+      <video ref={video} muted playsInline aria-label="Vista de la cámara" />
+      {scanning && <span className={styles.cameraGuide} aria-hidden="true"><i /></span>}
+      {state === "starting" && <p className={styles.cameraStatus} role="status"><SpinnerIcon className={styles.spin} />Abriendo la cámara…</p>}
+      {state === "paused" && <p className={styles.cameraStatus} role="status">Cámara en pausa</p>}
     </div>
-    {cameraError && <p className={styles.notice} data-kind="error" role="alert"><AlertIcon width={20} height={20} /><span>{cameraError}</span></p>}
-    {!scanning && !cameraError && !starting && <p className={styles.permissionNote}>Al tocar el botón, el navegador te va a pedir permiso para usar la cámara. Solo se usa para leer el QR del cupón; no se guarda ninguna imagen.</p>}
+
+    {problem && <div className={styles.notice} data-kind="error" role="alert"><AlertIcon /><div><strong>{problem.title}</strong>{problem.text}</div></div>}
+
     <div className={styles.scannerActions}>
-      {scanning
-        ? <button className={`${styles.button} ${styles.buttonSecondary} ${styles.buttonWide}`} type="button" onClick={stop}>Pausar cámara</button>
-        : <button className={`${styles.button} ${styles.buttonPrimary} ${styles.buttonWide} ${styles.buttonBig}`} type="button" onClick={() => void start(deviceId || undefined)} disabled={starting}>{starting ? <SpinnerIcon className={styles.spin} /> : <ScanIcon />}{starting ? "Abriendo cámara…" : cameraError ? "Volver a intentar" : "Permitir cámara y escanear"}</button>}
-      {scanning && devices.length > 1 && <label className={styles.cameraSelect}><span style={{ display: "inline-flex", gap: 8, alignItems: "center" }}><SwitchCameraIcon width={18} height={18} />Cambiar de cámara</span><select className={styles.select} value={deviceId} onChange={(event) => { setDeviceId(event.target.value); void start(event.target.value); }}><option value="">Cámara trasera o predeterminada</option>{devices.map((item, index) => <option key={item.deviceId} value={item.deviceId}>{item.label || `Cámara ${index + 1}`}</option>)}</select></label>}
+      {(state === "error" || state === "paused") && <button className={`${styles.button} ${styles.buttonSecondary}`} type="button" onClick={() => void start(deviceId || undefined)}><ScanIcon />{state === "paused" ? "Encender la cámara" : "Volver a intentar"}</button>}
+      <button className={`${styles.button} ${state === "error" ? styles.buttonPrimary : styles.buttonSecondary}`} type="button" onClick={() => { release(); onManual(); }}><KeyboardIcon />Escribir el código</button>
+      <button className={`${styles.button} ${styles.buttonQuiet}`} type="button" onClick={() => { release(); onCancel(); }}>Cancelar</button>
+      {scanning && devices.length > 1 && <label className={styles.cameraSelect}><span><SwitchCameraIcon width={18} height={18} />Cambiar de cámara</span><select className={styles.select} value={deviceId} onChange={(event) => { void start(event.target.value || undefined); }}><option value="">Cámara predeterminada</option>{devices.map((item, index) => <option key={item.deviceId} value={item.deviceId}>{item.label || `Cámara ${index + 1}`}</option>)}</select></label>}
     </div>
-    <p className={styles.reassure}>Si el QR no se lee, cerrá el escáner e ingresá el código manualmente. Leer el QR solo consulta el cupón; no lo canjea.</p>
+    <p className={styles.fine}>Leer el QR solo consulta el cupón. La entrega se registra recién cuando la confirmás.</p>
   </section>;
 }

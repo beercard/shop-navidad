@@ -22,9 +22,18 @@ export async function POST(request: NextRequest) {
     }
     if (input.merchantSlug && input.merchantSlug !== scope.merchant.slug) return NextResponse.json({ error: 'Esta cuenta no está habilitada para ese comercio.', code: 'FORBIDDEN' }, { status: 403 });
     const clientIp = getClientIp(request);
-    const limit = await checkRateLimit(`merchant-redeem:${scope.merchant.id}:${sha256(clientIp)}`, 20, 15 * 60_000);
+    const limit = await checkRateLimit(`merchant-redeem:${scope.merchant.id}:${sha256(clientIp)}`, 60, 15 * 60_000);
     if (!limit.allowed) return NextResponse.json({ error: 'Hubo muchos intentos. Esperá unos minutos y probá de nuevo.', code: 'RATE_LIMITED' }, { status: 429 });
-    return NextResponse.json(await validateRedemption({ shoppingId: scope.merchant.shoppingId, actorId: scope.admin.id, merchantId: scope.merchant.id, code: input.code }), { headers: { 'Cache-Control': 'private, no-store' } });
+    const result = await validateRedemption({ shoppingId: scope.merchant.shoppingId, actorId: scope.admin.id, merchantId: scope.merchant.id, code: input.code });
+    // Solo se devuelve lo que el mostrador necesita: validateRedemption incluye ids internos del premio y de sus comercios.
+    const description = 'description' in result.prize ? result.prize.description : null;
+    return NextResponse.json({
+      ok: true,
+      prize: { name: result.prize.name, description: description ?? null },
+      campaign: result.campaign,
+      redeemedAt: result.redeemedAt,
+      ...('alreadyRedeemed' in result && result.alreadyRedeemed ? { alreadyRedeemed: true } : {}),
+    }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     if (error instanceof RedeemError) return NextResponse.json({ error: error.message, code: error.code }, { status: error.status });
     return apiError(error);

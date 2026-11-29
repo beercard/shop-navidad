@@ -8,7 +8,7 @@ import { participantCookieName } from '@/lib/participants';
 import { checkRateLimit } from '@/lib/rate-limit';
 import { decryptCode, sha256 } from '@/lib/security';
 
-const query = z.object({ shoppingSlug: z.enum(['centenario', 'uniplaza']) });
+const query = z.object({ shoppingSlug: z.enum(['centenario', 'uniplaza', 'sarmiento']) });
 
 type CouponState = 'available' | 'redeemed' | 'expired' | 'void';
 

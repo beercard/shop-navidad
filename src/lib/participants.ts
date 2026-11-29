@@ -59,10 +59,13 @@ export type PreregistrationInput = {
   token: string;
   shoppingSlug: string;
   campaignSlug?: string;
+  firstName: string;
+  lastName: string;
+  dni: string;
   phone: string;
   consent: boolean;
+  adult: boolean;
   consentVersion?: string;
-  recoveryCode?: string;
   clientIp?: string;
 };
 
@@ -73,17 +76,41 @@ export type PreregistrationResult =
       participantId: string;
       phone: string;
       maskedPhone: string;
-      recoveryCode?: string;
+      firstName: string;
       message: string;
     }
   | {
       success: false;
-      status: 'invalid_input' | 'existing_phone' | 'invalid_recovery_code' | 'rate_limited' | 'campaign_not_found';
+      status: 'invalid_input' | 'identity_conflict' | 'rate_limited' | 'campaign_not_found';
       code: string;
       error: string;
-      requiresRecoveryCode?: boolean;
     };
 
+// Letras (con acentos), espacios, apóstrofes y guiones. Entre 2 y 60 caracteres.
+const NAME_PATTERN = /^\p{L}[\p{L}\p{M} '’-]{1,59}$/u;
+
+/** Limpia un nombre o apellido. Devuelve null si no es válido. */
+export function normalizePersonName(raw: string | null | undefined): string | null {
+  if (typeof raw !== 'string') return null;
+  const clean = raw.normalize('NFC').trim().replace(/\s+/g, ' ');
+  return NAME_PATTERN.test(clean) ? clean : null;
+}
+
+/** Quita puntos y espacios del DNI. Devuelve los 7 u 8 dígitos, o null si no es válido. */
+export function normalizeDni(raw: string | null | undefined): string | null {
+  if (typeof raw !== 'string') return null;
+  const digits = raw.replace(/[.\s]/g, '');
+  return /^\d{7,8}$/.test(digits) ? digits : null;
+}
+
+export function hashDni(dniDigits: string): string {
+  return sha256(dniDigits);
+}
+
+/**
+ * Registro con nombre, apellido, DNI y celular. La identidad dentro de una campaña es DNI + celular:
+ * volver a ingresar el mismo par en otro dispositivo recupera el progreso y los cupones (no hay código de recuperación).
+ */
 export async function registerOrRecoverParticipant(input: PreregistrationInput): Promise<PreregistrationResult> {
   const clientIp = input.clientIp ?? 'unknown';
 
@@ -98,7 +125,7 @@ export async function registerOrRecoverParticipant(input: PreregistrationInput):
     };
   }
 
-  // 2. Validación de aceptación de términos
+  // 2. Validación de aceptación de términos y mayoría de edad
   if (!input.consent) {
     return {
       success: false,
@@ -107,8 +134,40 @@ export async function registerOrRecoverParticipant(input: PreregistrationInput):
       error: 'Debés aceptar las Bases y Condiciones y el Aviso de Privacidad para participar.',
     };
   }
+  if (input.adult !== true) {
+    return {
+      success: false,
+      status: 'invalid_input',
+      code: 'ADULT_REQUIRED',
+      error: 'Solo pueden participar mayores de 18 años.',
+    };
+  }
 
-  // 3. Normalización del celular
+  // 3. Nombre, apellido y DNI
+  const firstName = normalizePersonName(input.firstName);
+  const lastName = normalizePersonName(input.lastName);
+  if (!firstName || !lastName) {
+    return {
+      success: false,
+      status: 'invalid_input',
+      code: 'INVALID_NAME',
+      error: !firstName
+        ? 'Ingresá tu nombre (solo letras, entre 2 y 60 caracteres).'
+        : 'Ingresá tu apellido (solo letras, entre 2 y 60 caracteres).',
+    };
+  }
+  const dni = normalizeDni(input.dni);
+  if (!dni) {
+    return {
+      success: false,
+      status: 'invalid_input',
+      code: 'INVALID_DNI',
+      error: 'Ingresá tu DNI sin puntos (7 u 8 números).',
+    };
+  }
+  const dniHash = hashDni(dni);
+
+  // 4. Normalización del celular
   const norm = normalizePhone(input.phone);
   if (!norm.valid || !norm.e164) {
     return {
@@ -122,7 +181,7 @@ export async function registerOrRecoverParticipant(input: PreregistrationInput):
   const phoneE164 = norm.e164;
   const phoneHash = sha256(phoneE164);
 
-  // 4. Rate limiting por teléfono normalizado (máximo 10 intentos cada 15 minutos)
+  // 5. Rate limiting por teléfono y por DNI (máximo 10 intentos cada 15 minutos)
   const phoneLimit = await checkRateLimit(`phone-reg:phone:${phoneHash}`, 10, 15 * 60_000);
   if (!phoneLimit.allowed) {
     return {
@@ -132,8 +191,17 @@ export async function registerOrRecoverParticipant(input: PreregistrationInput):
       error: 'Demasiadas solicitudes para este número. Esperá unos minutos.',
     };
   }
+  const dniLimit = await checkRateLimit(`phone-reg:dni:${dniHash}`, 10, 15 * 60_000);
+  if (!dniLimit.allowed) {
+    return {
+      success: false,
+      status: 'rate_limited',
+      code: 'RATE_LIMITED',
+      error: 'Demasiadas solicitudes para este DNI. Esperá unos minutos.',
+    };
+  }
 
-  // 5. Resolver shopping y campaña activa
+  // 6. Resolver shopping y campaña activa
   const shopping = await prisma.shopping.findUnique({
     where: { slug: input.shoppingSlug },
     select: { id: true, slug: true, active: true },
@@ -168,93 +236,61 @@ export async function registerOrRecoverParticipant(input: PreregistrationInput):
   }
 
   const currentSessionHash = sha256(input.token);
+  const maskedPhone = maskPhone(phoneE164);
+  const consentVersion = input.consentVersion ?? '2026-v1';
+  // Nunca se guarda el DNI ni el celular completo en los eventos.
+  const eventMetadata = { phoneMasked: maskedPhone, clientIp: sha256(clientIp) };
 
-  // 6. Transacción para registro o recuperación segura
-  return prisma.$transaction(async (tx) => {
-    // Buscar si ya existe un participante con este teléfono en esta campaña
-    const existingByPhone = await tx.participant.findFirst({
+  // 7. Transacción para registro o recuperación
+  return prisma.$transaction(async (tx): Promise<PreregistrationResult> => {
+    // Candados por DNI y por celular dentro de la campaña: dos registros simultáneos de la misma persona
+    // no pueden crear filas duplicadas. Se toman en orden fijo para evitar interbloqueos.
+    const lockKeys = [`reg:${campaign.id}:dni:${dniHash}`, `reg:${campaign.id}:phone:${phoneHash}`].sort();
+    for (const key of lockKeys) {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
+    }
+
+    const matches = await tx.participant.findMany({
       where: {
         shoppingId: shopping.id,
         campaignId: campaign.id,
-        phoneHash,
+        OR: [{ dniHash }, { phoneHash }],
       },
+      orderBy: { createdAt: 'asc' },
     });
+    const byDni = matches.find((row) => row.dniHash === dniHash);
+    const byPhone = matches.find((row) => row.phoneHash === phoneHash);
 
-    if (existingByPhone) {
-      // Caso A: La sesión actual ya coincide con este participante
-      if (existingByPhone.sessionHash === currentSessionHash) {
-        return {
-          success: true,
-          status: 'already_registered',
-          participantId: existingByPhone.id,
-          phone: phoneE164,
-          maskedPhone: maskPhone(phoneE164),
-          message: 'Tu celular ya está registrado en este dispositivo.',
-        };
-      }
-
-      // Caso B: El teléfono está registrado pero en otra sesión (otro celular o cookies borradas)
-      // Si no proporcionó código de recuperación, denegar toma de control sin exponer datos
-      if (!input.recoveryCode) {
-        return {
-          success: false,
-          status: 'existing_phone',
-          code: 'RECOVERY_REQUIRED',
-          error: 'Este número de celular ya está participando en esta campaña. Si cambiaste de dispositivo, ingresá tu código de recuperación para acceder a tus cupones.',
-          requiresRecoveryCode: true,
-        };
-      }
-
-      // Verificar código de recuperación
-      const inputRecoveryHash = hashRecoveryCode(input.recoveryCode);
-      if (!existingByPhone.recoveryCodeHash || existingByPhone.recoveryCodeHash !== inputRecoveryHash) {
-        return {
-          success: false,
-          status: 'invalid_recovery_code',
-          code: 'INVALID_RECOVERY_CODE',
-          error: 'El código de recuperación ingresado es incorrecto. Verificalo e intentá de nuevo.',
-          requiresRecoveryCode: true,
-        };
-      }
-
-      // Código de recuperación válido: transferir sesión actual al participante legítimo
-      await tx.participant.update({
-        where: { id: existingByPhone.id },
-        data: {
-          sessionHash: currentSessionHash,
-          updatedAt: now,
-        },
-      });
-
-      await tx.event.create({
-        data: {
-          eventType: 'PARTICIPANT_RECOVERED',
-          shoppingId: shopping.id,
-          campaignId: campaign.id,
-          participantId: existingByPhone.id,
-          metadata: {
-            phoneMasked: maskPhone(phoneE164),
-            clientIp: sha256(clientIp),
-          },
-        },
-      });
-
+    // El DNI ya participa con otro celular.
+    if (byDni && byDni.phoneHash !== phoneHash) {
       return {
-        success: true,
-        status: 'recovered',
-        participantId: existingByPhone.id,
-        phone: phoneE164,
-        maskedPhone: maskPhone(phoneE164),
-        message: '¡Cuenta recuperada exitosamente! Tu progreso y cupones ya están vinculados a este dispositivo.',
+        success: false,
+        status: 'identity_conflict',
+        code: 'DNI_IN_USE',
+        error: 'Este DNI ya está participando con otro celular. Ingresá el mismo celular que usaste al registrarte.',
+      };
+    }
+    // El celular ya participa con otro DNI (un registro viejo sin DNI se considera coincidencia y se completa).
+    if (!byDni && byPhone && byPhone.dniHash && byPhone.dniHash !== dniHash) {
+      return {
+        success: false,
+        status: 'identity_conflict',
+        code: 'PHONE_IN_USE',
+        error: 'Este celular ya está participando con otro DNI. Ingresá el mismo DNI que usaste al registrarte.',
       };
     }
 
-    // Caso C: El teléfono no existe en esta campaña. Procedemos al registro nuevo.
-    const recoveryCode = generateRecoveryCode();
-    const recoveryCodeHash = hashRecoveryCode(recoveryCode);
+    const identityData = {
+      firstName,
+      lastName,
+      dni,
+      dniHash,
+      phone: phoneE164,
+      phoneNormalized: phoneE164,
+      phoneHash,
+    };
 
-    // Verificar si para la sesión actual ya se había creado un participante anónimo (ej. por navegación previa)
-    const existingBySession = await tx.participant.findUnique({
+    const sessionRow = await tx.participant.findUnique({
       where: {
         sessionHash_campaignId_shoppingId: {
           sessionHash: currentSessionHash,
@@ -264,34 +300,88 @@ export async function registerOrRecoverParticipant(input: PreregistrationInput):
       },
     });
 
-    let participantId: string;
+    const found = byDni ?? byPhone;
+    if (found) {
+      const keepOrSetConsent = {
+        adultConfirmedAt: found.adultConfirmedAt ?? now,
+        consentAt: found.consentAt ?? now,
+        consentVersion: found.consentVersion ?? consentVersion,
+      };
 
-    if (existingBySession) {
-      const updated = await tx.participant.update({
-        where: { id: existingBySession.id },
-        data: {
+      // Caso A: esta sesión ya es de esa persona. Solo se actualizan los datos.
+      if (found.sessionHash === currentSessionHash) {
+        await tx.participant.update({ where: { id: found.id }, data: { ...identityData, ...keepOrSetConsent } });
+        return {
+          success: true,
+          status: 'already_registered',
+          participantId: found.id,
           phone: phoneE164,
-          phoneNormalized: phoneE164,
-          phoneHash,
-          recoveryCodeHash,
-          consentAt: now,
-          consentVersion: input.consentVersion ?? '2026-v1',
-          updatedAt: now,
+          maskedPhone,
+          firstName,
+          message: 'Tus datos ya están registrados en este dispositivo.',
+        };
+      }
+
+      // Caso B: mismo DNI + celular desde otra sesión (otro teléfono o cookies borradas): se recupera la cuenta.
+      // Si esta sesión ya tenía otra fila, se la aparta sin borrarla porque puede tener jugadas.
+      const replaced = sessionRow && sessionRow.id !== found.id ? sessionRow : null;
+      if (replaced) {
+        await tx.participant.update({
+          where: { id: replaced.id },
+          data: { sessionHash: sha256(`merged:${replaced.id}`) },
+        });
+      }
+      await tx.participant.update({
+        where: { id: found.id },
+        data: { ...identityData, ...keepOrSetConsent, sessionHash: currentSessionHash },
+      });
+      await tx.event.create({
+        data: {
+          eventType: 'PARTICIPANT_RECOVERED',
+          shoppingId: shopping.id,
+          campaignId: campaign.id,
+          participantId: found.id,
+          metadata: { ...eventMetadata, replacedParticipantId: replaced?.id ?? null },
         },
       });
+      return {
+        success: true,
+        status: 'recovered',
+        participantId: found.id,
+        phone: phoneE164,
+        maskedPhone,
+        firstName,
+        message: '¡Te reconocimos! Tu progreso y tus cupones ya están en este dispositivo.',
+      };
+    }
+
+    // Caso C: persona nueva en la campaña.
+    const registrationData = {
+      ...identityData,
+      adultConfirmedAt: now,
+      consentAt: now,
+      consentVersion,
+    };
+    let participantId: string;
+    if (sessionRow && !sessionRow.dniHash && !sessionRow.phoneHash) {
+      // La sesión ya tenía una fila anónima (por una jugada previa): se completa con los datos.
+      const updated = await tx.participant.update({ where: { id: sessionRow.id }, data: registrationData });
       participantId = updated.id;
     } else {
+      // Si la sesión era de otra persona ya registrada (teléfono compartido), no se pisan sus datos:
+      // se aparta esa fila (la recupera ingresando su DNI + celular) y se crea una nueva.
+      if (sessionRow) {
+        await tx.participant.update({
+          where: { id: sessionRow.id },
+          data: { sessionHash: sha256(`merged:${sessionRow.id}`) },
+        });
+      }
       const created = await tx.participant.create({
         data: {
           sessionHash: currentSessionHash,
           shoppingId: shopping.id,
           campaignId: campaign.id,
-          phone: phoneE164,
-          phoneNormalized: phoneE164,
-          phoneHash,
-          recoveryCodeHash,
-          consentAt: now,
-          consentVersion: input.consentVersion ?? '2026-v1',
+          ...registrationData,
         },
       });
       participantId = created.id;
@@ -303,10 +393,7 @@ export async function registerOrRecoverParticipant(input: PreregistrationInput):
         shoppingId: shopping.id,
         campaignId: campaign.id,
         participantId,
-        metadata: {
-          phoneMasked: maskPhone(phoneE164),
-          clientIp: sha256(clientIp),
-        },
+        metadata: eventMetadata,
       },
     });
 
@@ -315,9 +402,9 @@ export async function registerOrRecoverParticipant(input: PreregistrationInput):
       status: 'registered',
       participantId,
       phone: phoneE164,
-      maskedPhone: maskPhone(phoneE164),
-      recoveryCode,
-      message: '¡Registro completado! Tu celular quedó vinculado para participar y gestionar premios.',
+      maskedPhone,
+      firstName,
+      message: '¡Registro completado! Ya podés participar y ver tus premios.',
     };
   });
 }

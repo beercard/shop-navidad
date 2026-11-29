@@ -8,14 +8,26 @@ import {
   setParticipantCookie,
 } from '@/lib/participants';
 
+// El formato fino (nombre, DNI, celular, mayoría de edad) lo valida registerOrRecoverParticipant,
+// que devuelve un código de error específico por campo. Acá solo se controla la forma del pedido.
 const registerSchema = z.object({
   shoppingSlug: z.string().trim().min(1).max(80),
   campaignSlug: z.string().trim().min(1).max(80).optional(),
-  phone: z.string().trim().min(1).max(40),
-  consent: z.boolean(),
+  firstName: z.string().max(200).default(''),
+  lastName: z.string().max(200).default(''),
+  dni: z.union([z.string().max(40), z.number().int().nonnegative()]).default('').transform((value) => String(value)),
+  phone: z.string().trim().max(40).default(''),
+  consent: z.boolean().default(false),
+  adult: z.boolean().default(false),
   consentVersion: z.string().trim().min(1).max(40).optional(),
-  recoveryCode: z.string().trim().min(4).max(30).optional(),
 });
+
+const STATUS_CODES = {
+  invalid_input: 400,
+  identity_conflict: 409,
+  rate_limited: 429,
+  campaign_not_found: 400,
+} as const;
 
 export async function POST(request: NextRequest) {
   if (!process.env.DATABASE_URL) return serviceUnavailable();
@@ -43,9 +55,8 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const parsed = registerSchema.safeParse(body);
     if (!parsed.success) {
-      const firstIssue = parsed.error.issues[0];
       return NextResponse.json(
-        { error: firstIssue?.message ?? 'Datos de registro incompletos.', code: 'INVALID_PAYLOAD' },
+        { error: 'Datos de registro incompletos o inválidos.', code: 'INVALID_PAYLOAD' },
         { status: 400 },
       );
     }
@@ -54,40 +65,37 @@ export async function POST(request: NextRequest) {
       token,
       shoppingSlug: parsed.data.shoppingSlug,
       campaignSlug: parsed.data.campaignSlug,
+      firstName: parsed.data.firstName,
+      lastName: parsed.data.lastName,
+      dni: parsed.data.dni,
       phone: parsed.data.phone,
       consent: parsed.data.consent,
+      adult: parsed.data.adult,
       consentVersion: parsed.data.consentVersion,
-      recoveryCode: parsed.data.recoveryCode,
       clientIp,
     });
 
     if (!result.success) {
-      const statusCode =
-        result.status === 'existing_phone'
-          ? 409
-          : result.status === 'invalid_recovery_code'
-            ? 403
-            : result.status === 'rate_limited'
-              ? 429
-              : 400;
-
       const errorRes = NextResponse.json(
-        {
-          error: result.error,
-          code: result.code,
-          status: result.status,
-          requiresRecoveryCode: Boolean(result.requiresRecoveryCode),
-        },
-        { status: statusCode, headers: { 'Cache-Control': 'private, no-store' } },
+        { error: result.error, code: result.code, status: result.status },
+        { status: STATUS_CODES[result.status], headers: { 'Cache-Control': 'private, no-store' } },
       );
       setParticipantCookie(errorRes, token);
       return errorRes;
     }
 
-    const response = NextResponse.json(result, {
-      status: 200,
-      headers: { 'Cache-Control': 'private, no-store' },
-    });
+    const response = NextResponse.json(
+      {
+        success: true,
+        status: result.status,
+        participantId: result.participantId,
+        phone: result.phone,
+        maskedPhone: result.maskedPhone,
+        firstName: result.firstName,
+        message: result.message,
+      },
+      { status: 200, headers: { 'Cache-Control': 'private, no-store' } },
+    );
     setParticipantCookie(response, token);
     return response;
   } catch (error) {

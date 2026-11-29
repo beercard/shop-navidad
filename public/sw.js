@@ -1,4 +1,4 @@
-const CACHE_NAME = 'navidad-magica-static-v7';
+const CACHE_NAME = 'navidad-magica-static-v8';
 const OFFLINE_URL = '/offline';
 
 self.addEventListener('install', (event) => {
@@ -50,7 +50,7 @@ self.addEventListener('fetch', (event) => {
     url.pathname.startsWith('/api/') ||
     url.pathname.startsWith('/admin') ||
     url.pathname.startsWith('/qa') ||
-    /^\/(?:centenario|uniplaza)\/participar(?:\/|$)/.test(url.pathname) ||
+    /^\/(?:centenario|uniplaza|sarmiento)\/[^/]+/.test(url.pathname) ||
     url.pathname.startsWith('/participar/')
   ) return;
 

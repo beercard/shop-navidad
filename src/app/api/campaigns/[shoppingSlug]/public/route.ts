@@ -82,7 +82,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ sho
               shoppingId: shopping.id,
             },
           },
-          select: { id: true, phone: true, consentAt: true },
+          select: { id: true, phone: true, consentAt: true, dniHash: true, firstName: true },
         })
       : null;
 
@@ -143,6 +143,9 @@ export async function GET(request: NextRequest, context: { params: Promise<{ sho
         scanRaffleEntriesCount: completionReward.scanRaffleEntriesCount,
         bonusRaffleEntriesCount: completionReward.bonusRaffleEntriesCount,
         exclusiveDrawEligible: completionReward.exclusiveDrawEligible,
+        // Registro completo (con DNI) de la persona de esta sesión en la campaña.
+        registered: Boolean(participant?.dniHash),
+        firstName: participant?.firstName ?? null,
         participant: participant
           ? {
               id: participant.id,

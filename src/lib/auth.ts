@@ -15,7 +15,7 @@ export async function createAdminSession(userId: string, sessionVersion: number)
   return new SignJWT({ sub: userId, sv: sessionVersion })
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
-    .setExpirationTime('8h')
+    .setExpirationTime('14h')
     .sign(secret());
 }
 
@@ -25,7 +25,7 @@ export async function setAdminCookie(token: string) {
     secure: process.env.NODE_ENV === 'production',
     sameSite: 'lax',
     path: '/',
-    maxAge: 60 * 60 * 8,
+    maxAge: 60 * 60 * 14, // cubre una jornada completa de shopping sin volver a pedir la clave
   });
 }
 
