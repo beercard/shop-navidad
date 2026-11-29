@@ -3429,26 +3429,47 @@
   gap: 12px;
 }
 
+/* Columna fija para el ícono: los cuatro títulos arrancan en la misma línea vertical. */
 .xmasSteps li {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: start;
+  column-gap: 12px;
+}
+
+.xmasSteps li + li {
+  padding-top: 12px;
+  border-top: 1px solid rgb(120 20 30 / 9%);
+}
+
+.xmasSteps li > .howIcon {
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  border-radius: 13px;
+  background: rgb(179 18 31 / 9%);
+  color: var(--xmas-red, #b3121f);
 }
 
 .xmasSteps li div {
   display: grid;
-  gap: 2px;
+  gap: 3px;
+  min-width: 0;
+  padding-top: 2px;
 }
 
 .xmasSteps li b {
   font-size: 15px;
+  line-height: 1.25;
   color: var(--brand-text);
+  text-wrap: balance;
 }
 
-.xmasSteps li span {
-  font-size: 13px;
-  line-height: 1.35;
+.xmasSteps li div span {
+  font-size: 13.5px;
+  line-height: 1.4;
   color: var(--brand-text-muted);
+  text-wrap: pretty;
 }
 
 .xmasClue {
