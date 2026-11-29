@@ -3201,21 +3201,6 @@
 }
 .howLink:focus-visible, .howClose:focus-visible, .howDone:focus-visible { outline: 3px solid #e8b84a; outline-offset: 2px; }
 
-/* Logo oficial del shopping sobre la portada, en una placa para que conserve sus colores. */
-.xmasHero:has(.xmasHeroLogo) { padding-top: 26px; }
-.xmasHeroLogo {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  margin: 0 auto 16px;
-  padding: 12px 20px;
-  border-radius: 18px;
-  background: #fff;
-  box-shadow: 0 10px 26px rgb(70 0 12 / 32%), 0 0 0 2px rgb(240 200 120 / 55%);
-}
-.xmasHeroLogo img { display: block; max-width: 200px; object-fit: contain; }
-.xmasHeroLogoDark { background: #17323f; }
-
 .xmasHeroPlace {
   margin: 14px 0 0;
   font-size: 12.5px;

@@ -175,17 +175,11 @@ function HomeScreen({ brandName, shopping, firstName, collectedIds, total, prize
 }) {
   const collected = collectedIds.length;
   const percent = Math.min(100, Math.round((collected / Math.max(total, 1)) * 100));
-  const heroLogo = getShoppingBrand(shopping).logo;
   return (
     <section className={`${styles.home} ${styles.xmasHome}`} aria-labelledby="home-title">
       {/* Portada de campaña: mismo lenguaje que el cartel impreso (rojo, dorado y estrellas). */}
       <div className={styles.xmasHero}>
         <XmasSky />
-        {heroLogo.src && (
-          <span className={`${styles.xmasHeroLogo} ${shopping === 'uniplaza' ? styles.xmasHeroLogoDark : ''}`}>
-            <Image src={heroLogo.src} alt={heroLogo.alt} width={LOGO_SIZES[shopping][0]} height={LOGO_SIZES[shopping][1]} unoptimized priority style={{ height: shopping === 'sarmiento' ? 78 : 44, width: 'auto' }} />
-          </span>
-        )}
         <h1 id="home-title" className={styles.xmasTitle}>
           <span className={styles.xmasTitleLead}>Llegó el toque</span>
           <em className={styles.xmasTitleWord}>Navideño</em>
