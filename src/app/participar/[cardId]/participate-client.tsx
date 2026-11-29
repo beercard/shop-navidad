@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -9,6 +9,8 @@ import { brandCssVariables, getShoppingBrand, SHOPPING_IDS, type ShoppingBrandId
 import { formatMerchants } from '@/lib/merchant-list';
 import { toqueNumber, wishForCard, type Wish } from '@/lib/toques';
 import { ParticipantRegistration } from '../../participant-registration';
+import { playFeedback, readSoundPreference } from '../../play-feedback';
+import { AmbientSnow, BurstFx, REVEAL_MS, RevealRain, TouchDust, TouchRipples } from '../toque-fx';
 import styles from '../participate.module.css';
 
 // La palabra dorada del afiche va en cursiva real; el layout solo carga Playfair en redonda.
@@ -60,6 +62,16 @@ type PlayResult = {
 /** Por qué no se puede jugar esta esfera. */
 type Blocked = 'not_found' | 'not_started' | 'ended' | 'inactive' | 'offline' | 'already';
 type View = 'ready' | 'won' | 'no_prize' | Blocked;
+/**
+ * Momento de la secuencia del toque: `touch` mientras viaja al servidor (la esfera se mece), `reveal` mientras
+ * cae la lluvia del resultado y `settled` cuando ya quedó quieto. Las repeticiones nunca salen de `idle`.
+ */
+type Phase = 'idle' | 'touch' | 'reveal' | 'settled';
+
+// El toque se saborea aunque el servidor conteste al instante; si tarda más, la esfera sigue meciéndose.
+const MIN_TOUCH_MS = 1500;
+const wait = (ms: number) => new Promise<void>((resolve) => { window.setTimeout(resolve, ms); });
+const prefersReducedMotion = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // Calendario oficial de la campaña (hora de Argentina). Solo se usa para explicar por qué un cartel impreso
 // todavía no responde: la API pública no distingue "no empezó" de "terminó".
@@ -132,7 +144,12 @@ export default function ParticipateClient({ cardId, lockedShopping, channel }: {
   const [showRegistration, setShowRegistration] = useState(false);
   const [copied, setCopied] = useState(false);
   const [logoFailed, setLogoFailed] = useState(false);
+  const [phase, setPhase] = useState<Phase>('idle');
+  // Con "reducir movimiento" no se montan partículas: el resultado entra con un fundido.
+  const [calm, setCalm] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  // Traba inmediata: dos toques seguidos no llegan a ver el `disabled` del botón.
+  const inFlight = useRef(false);
   // Una sola clave por visita: si la red falla y la persona reintenta, el servidor no duplica el toque.
   const idempotencyKey = useRef<string | null>(null);
 
@@ -178,10 +195,27 @@ export default function ParticipateClient({ cardId, lockedShopping, channel }: {
   // Al cambiar de pantalla (resultado o aviso), el foco pasa al título para que los lectores de pantalla lo anuncien.
   useEffect(() => { if (result || (blocked && blocked !== 'already')) headingRef.current?.focus(); }, [result, blocked]);
 
-  const play = useCallback(async () => {
-    if (!payload?.campaign) return;
+  // La lluvia de la revelación cae una sola vez; después se retira del DOM.
+  useEffect(() => {
+    if (phase !== 'reveal' || !result) return;
+    const timer = window.setTimeout(() => setPhase('settled'), REVEAL_MS[result.status]);
+    return () => window.clearTimeout(timer);
+  }, [phase, result]);
+
+  const play = useCallback(async (mode: 'toque' | 'replay' = 'toque') => {
+    if (!payload?.campaign || inFlight.current) return;
+    inFlight.current = true;
+    const animated = mode === 'toque';
+    const reduced = prefersReducedMotion();
+    const sound = readSoundPreference();
+    const startedAt = performance.now();
     setSubmitting(true);
     setError('');
+    if (animated) {
+      setCalm(reduced);
+      setPhase('touch');
+      playFeedback.spinStart(sound);
+    }
     try {
       idempotencyKey.current ??= crypto.randomUUID();
       const response = await fetch('/api/participations', {
@@ -206,18 +240,29 @@ export default function ParticipateClient({ cardId, lockedShopping, channel }: {
         }
       }
       if (data.status !== 'won' && data.status !== 'no_prize') { setError('No pudimos confirmar el resultado. Tocá de nuevo.'); return; }
+      // Un toque ya jugado se muestra directo: la fiesta es solo para el toque recién hecho.
+      const fresh = animated && !data.alreadyParticipated;
+      if (fresh && !reduced) await wait(Math.max(0, MIN_TOUCH_MS - (performance.now() - startedAt)));
       setRegistered(true);
       setBlocked(null);
       setResult(data as PlayResult);
+      setPhase(fresh ? 'reveal' : 'idle');
+      if (fresh) {
+        // Sin premio no suena nada: solo un pulso corto, igual que al tocar.
+        if (data.status === 'won') playFeedback.win(sound); else playFeedback.noPrize(false);
+      }
     } catch {
       setError('No pudimos conectar. Revisá tu conexión y tocá de nuevo: tu toque no se pierde.');
     } finally {
       setSubmitting(false);
+      inFlight.current = false;
+      // Si el toque no terminó en resultado (error, registro pendiente), la esfera vuelve a su lugar.
+      setPhase((current) => (current === 'touch' ? 'idle' : current));
     }
   }, [cardId, payload, shopping]);
 
   function startPlay() {
-    if (submitting || loading || !payload?.campaign) return;
+    if (submitting || loading || inFlight.current || !payload?.campaign) return;
     if (!registered) { setShowRegistration(true); return; }
     void play();
   }
@@ -252,9 +297,16 @@ export default function ParticipateClient({ cardId, lockedShopping, channel }: {
       : `Seguí buscando esferas: te ${remaining === 1 ? 'queda 1' : `quedan ${remaining}`} por encontrar.`;
 
   const [titlePlain, titleGold] = replay ? (won ? ['Acá ya', 'ganaste'] : TITLES.already) : TITLES[view];
+  // `fresh`: el resultado viene de un toque recién hecho (no de una repetición), con su revelación animada.
+  const fresh = Boolean(result) && (phase === 'reveal' || phase === 'settled');
   const lead = replay
     ? won ? 'Cada esfera se juega una sola vez. Este es el premio que te tocó.' : 'Cada esfera se juega una sola vez, y en esta no hubo premio.'
-    : LEADS[view];
+    : view === 'no_prize' && fresh && wish ? `Tu deseo de ${wish} ya está en el aire. Tu toque navideño quedó registrado.` : LEADS[view];
+  const touching = phase === 'touch' && view === 'ready';
+  const revealing = phase === 'reveal' && result ? result.status : undefined;
+  // Las partículas solo se montan si la persona no pidió reducir el movimiento.
+  const fx = !calm;
+  const prizeWords = fresh && fx ? prizeName.split(/\s+/).filter(Boolean) : null;
   const busy = loading || submitting;
   const homeLabel = view === 'not_found' || view === 'inactive' || view === 'not_started' ? `Ir a ${brand.shortName}` : 'Ver mis premios';
 
@@ -263,11 +315,15 @@ export default function ParticipateClient({ cardId, lockedShopping, channel }: {
       className={`${styles.shell} ${playfairItalic.variable}`}
       data-shopping={shopping}
       data-view={view}
+      data-reveal={revealing}
+      data-fresh={fresh || undefined}
       style={brandCssVariables(brand, payload?.shopping?.brandSettings) as CSSProperties}
     >
       <Sparkle className={`${styles.sparkle} ${styles.sparkleA}`} />
       <Sparkle className={`${styles.sparkle} ${styles.sparkleB}`} />
       <Sparkle className={`${styles.sparkle} ${styles.sparkleC}`} />
+      <AmbientSnow />
+      {revealing && fx && <RevealRain kind={revealing} />}
 
       <header className={styles.top}>
         <Link className={styles.logoPlate} data-bare={WHITE_LOGOS.has(shopping) && !logoFailed ? true : undefined} href={`/${shopping}`} aria-label={`${brand.name}, ir al inicio`}>
@@ -283,9 +339,16 @@ export default function ParticipateClient({ cardId, lockedShopping, channel }: {
           <em>{titleGold}</em>
         </h1>
         {wish && (
-          <div className={styles.sphereWrap} data-busy={submitting || undefined}>
-            <span className={styles.ring} aria-hidden="true" />
-            <div className={styles.sphere} aria-hidden="true"><span>{wish}</span></div>
+          <div className={styles.sphereWrap} data-busy={(submitting && !touching) || undefined} data-touch={touching || undefined}>
+            <div className={styles.fxBack} aria-hidden="true">
+              <span className={styles.glow} />
+              {touching && fx && <TouchRipples />}
+            </div>
+            <div className={styles.sphere} data-long={wish.length > 7 || undefined} aria-hidden="true"><span>{wish}</span></div>
+            <div className={styles.fxFront} aria-hidden="true">
+              {touching && fx && <TouchDust />}
+              {revealing === 'won' && fx && <BurstFx />}
+            </div>
             <p className={styles.wish}>{WISH_LABEL[wish]}</p>
           </div>
         )}
@@ -295,7 +358,12 @@ export default function ParticipateClient({ cardId, lockedShopping, channel }: {
       <section className={styles.band} aria-live="polite" aria-busy={busy}>
         {won && (
           <div className={styles.prize}>
-            <h2 className={styles.prizeName}>{prizeName}</h2>
+            <h2 className={styles.prizeName}>
+              {prizeWords
+                // Cada palabra entra con un pequeño retraso; los espacios reales quedan entre los `span`, así se lee igual que el texto plano.
+                ? prizeWords.map((word, index) => <Fragment key={index}>{index > 0 && ' '}<span style={{ '--i': Math.min(index, 7) } as CSSProperties}>{word}</span></Fragment>)
+                : prizeName}
+            </h2>
             {result?.prize?.description && <p className={styles.prizeDesc}>{result.prize.description}</p>}
             {result?.redeemCode && (
               <div className={styles.voucher}>
@@ -359,7 +427,7 @@ export default function ParticipateClient({ cardId, lockedShopping, channel }: {
           </button>
         )}
         {view === 'already' && (
-          <button type="button" className={styles.secondary} onClick={() => void play()} disabled={busy || !payload?.campaign}>
+          <button type="button" className={styles.secondary} onClick={() => void play('replay')} disabled={busy || !payload?.campaign}>
             {submitting ? 'Buscando tu resultado…' : 'Ver qué me tocó acá'}
           </button>
         )}

@@ -74,7 +74,7 @@ export function CouponWallet({ shopping, refreshKey }: { shopping: ShoppingBrand
 
   return (
     <section className="cw" aria-labelledby="cw-title">
-      <h3 id="cw-title" className="cw-title">Mis cupones</h3>
+      <h3 id="cw-title" className="cw-title">Premios ganados</h3>
       <div className="cw-tabs" role="group" aria-label="Filtrar cupones">
         <button type="button" aria-pressed={tab === 'available'} onClick={() => setTab('available')}>Disponibles{coupons ? ` (${available.length})` : ''}</button>
         <button type="button" aria-pressed={tab === 'history'} onClick={() => setTab('history')}>Historial{coupons ? ` (${history.length})` : ''}</button>

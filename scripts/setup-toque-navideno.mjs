@@ -73,11 +73,21 @@ for (const url of targets) {
               collectionTarget: CARTELES[shop.slug].length,
               maxPrizesPerPerson: 0,
               completionRewardEnabled: false,
+              alwaysWin: true,
+              autoPaceStock: true,
+              couponsValidUntilCampaignEnd: true,
               participationLimit: 'Un toque por esfera y por persona.',
               terms: 'Promoción válida del 1/12/2026 al 24/12/2026 o hasta agotar stock de premios. Solo pueden participar mayores de 18 años.',
             },
           },
         });
+      }
+      // Reglas que se sumaron después de crear la campaña: se agregan solo si faltan, sin pisar lo que se haya cambiado.
+      const current = campaign.settings && typeof campaign.settings === 'object' ? campaign.settings : {};
+      const added = { completionRewardEnabled: false, alwaysWin: true, autoPaceStock: true, couponsValidUntilCampaignEnd: true };
+      const missing = Object.fromEntries(Object.entries(added).filter(([key]) => !(key in current)));
+      if (Object.keys(missing).length) {
+        campaign = await prisma.campaign.update({ where: { id: campaign.id }, data: { settings: { ...current, ...missing } } });
       }
       if (openNow) {
         await prisma.campaign.update({ where: { id: campaign.id }, data: { startsAt: new Date(Date.now() - 60 * 60_000), status: 'ACTIVE' } });

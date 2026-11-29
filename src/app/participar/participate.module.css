@@ -140,23 +140,221 @@
   color: var(--tq-red-deep);
   overflow-wrap: anywhere;
 }
-.ring {
+/* "Felicidad" no entra al tamaño normal: se achica para no partirse en dos renglones. */
+.sphere[data-long] span { font-size: calc(var(--size) * .185); }
+/* Al buscar un toque ya jugado ("Ver qué me tocó acá") la esfera solo late: la fiesta es para el toque nuevo. */
+.sphereWrap[data-busy] .sphere { animation: tq-press 900ms ease-in-out infinite; }
+@keyframes tq-press { 0%, 100% { transform: scale(1); } 40% { transform: scale(.95); } }
+
+/*
+ * ── La secuencia del toque ─────────────────────────────────────────────────────────────────────────
+ * 1. Toque (data-touch): la esfera se hunde un instante y queda meciéndose de su argolla; salen anillos
+ *    dorados, se desprende polvo y crece el resplandor. Se repite en loop mientras responde el servidor.
+ * 2. Revelación (data-reveal): la esfera estalla en luz, cae la lluvia una sola vez y el premio sube a su lugar.
+ * Solo se animan `transform` y `opacity`; las partículas se desmontan al terminar.
+ */
+.fxBack,
+.fxFront {
   position: absolute;
   top: 16px;
   left: 50%;
   width: var(--size);
-  aspect-ratio: 1;
+  height: var(--size);
+  margin-left: calc(var(--size) / -2);
+  pointer-events: none;
+}
+
+/* Resplandor cálido detrás de la esfera: apagado en reposo, crece con el toque y queda encendido en el resultado. */
+.glow {
+  position: absolute;
+  inset: -48%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(255 244 214 / .82) 0%, rgb(236 211 162 / .4) 36%, rgb(236 211 162 / 0) 68%);
+  opacity: 0;
+}
+.sphereWrap[data-touch] .glow { animation: tq-glow-in 1300ms ease-out forwards, tq-breathe 1500ms ease-in-out infinite alternate; }
+.shell[data-fresh] .glow { opacity: .6; }
+/* Sin premio, el deseo sigue brillando. */
+.shell[data-fresh][data-view="no_prize"] .glow { animation: tq-glow-soft 2800ms ease-in-out infinite alternate; }
+@keyframes tq-glow-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes tq-breathe { from { transform: scale(.92); } to { transform: scale(1.08); } }
+@keyframes tq-glow-soft { from { opacity: .42; transform: scale(.94); } to { opacity: .85; transform: scale(1.06); } }
+
+/* La esfera cuelga de su argolla: el giro pivota ahí. Un ciclo dura lo mismo que el mínimo del toque (1,5 s). */
+.sphereWrap[data-touch] .sphere {
+  transform-origin: 50% -24px;
+  animation: tq-swing 1500ms infinite, tq-tap 420ms cubic-bezier(.3, .7, .3, 1.4) 1;
+}
+@keyframes tq-swing {
+  0% { transform: rotate(0deg); animation-timing-function: ease-out; }
+  25% { transform: rotate(7deg); animation-timing-function: ease-in; }
+  50% { transform: rotate(0deg); animation-timing-function: ease-out; }
+  75% { transform: rotate(-7deg); animation-timing-function: ease-in; }
+  100% { transform: rotate(0deg); }
+}
+/* `scale` suelto para no pisar el `transform` del balanceo. */
+@keyframes tq-tap { 0%, 100% { scale: 1; } 35% { scale: .93; } }
+
+.ripple {
+  position: absolute;
+  inset: 0;
   border: 2px solid var(--tq-gold-light);
   border-radius: 50%;
   opacity: 0;
-  transform: translateX(-50%);
-  pointer-events: none;
+  animation: tq-ripple 1500ms cubic-bezier(.2, .6, .3, 1) infinite;
 }
-/* El "toque": mientras el servidor responde, la esfera late y suelta un anillo. */
-.sphereWrap[data-busy] .sphere { animation: tq-press 900ms ease-in-out infinite; }
-.sphereWrap[data-busy] .ring { animation: tq-ring 900ms ease-out infinite; }
-@keyframes tq-press { 0%, 100% { transform: scale(1); } 40% { transform: scale(.95); } }
-@keyframes tq-ring { from { opacity: .9; transform: translateX(-50%) scale(1); } to { opacity: 0; transform: translateX(-50%) scale(1.45); } }
+.rippleLate { animation-delay: 750ms; }
+@keyframes tq-ripple { from { opacity: .95; transform: scale(.9); } to { opacity: 0; transform: scale(1.8); } }
+
+/* La huella del dedo: un destello que nace en el centro de la esfera. */
+.touchMark {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(255 250 240 / .95) 0%, rgb(255 244 214 / .5) 45%, rgb(255 244 214 / 0) 70%);
+  opacity: 0;
+  animation: tq-touch-mark 640ms cubic-bezier(.2, .7, .2, 1) both;
+}
+@keyframes tq-touch-mark { 0% { opacity: .95; transform: scale(.08); } 100% { opacity: 0; transform: scale(1.25); } }
+
+.dust,
+.ray {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--s);
+  height: var(--s);
+  margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2);
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff8e6 0 30%, var(--tq-gold-light) 72%);
+  opacity: 0;
+  will-change: transform, opacity;
+}
+.dust { animation: tq-dust var(--t) ease-out var(--d) infinite; }
+@keyframes tq-dust {
+  0% { opacity: 0; transform: translate3d(calc(var(--size) * var(--x0)), calc(var(--size) * var(--y0)), 0) scale(.3); }
+  25% { opacity: 1; }
+  100% { opacity: 0; transform: translate3d(calc(var(--size) * var(--x1)), calc(var(--size) * var(--y1)), 0) scale(1); }
+}
+/* Estrella de cuatro puntas, como los destellos del afiche. */
+.star {
+  border-radius: 0;
+  background: var(--c, var(--tq-gold-light));
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+}
+
+/* Revelación: la esfera grande se asienta en su tamaño de resultado mientras la luz la envuelve. */
+.shell[data-reveal="won"] .sphere { animation: tq-settle 720ms cubic-bezier(.2, .9, .3, 1.2) both; }
+.shell[data-reveal="no_prize"] .sphere { animation: tq-settle 900ms cubic-bezier(.2, .7, .2, 1) both; }
+@keyframes tq-settle { from { transform: scale(1.95); } to { transform: scale(1); } }
+
+.flash {
+  position: absolute;
+  inset: -30%;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fffaf0 0%, rgb(255 240 200 / .9) 28%, rgb(236 211 162 / .5) 50%, rgb(236 211 162 / 0) 70%);
+  opacity: 0;
+  animation: tq-flash 900ms cubic-bezier(.15, .7, .3, 1) both;
+}
+@keyframes tq-flash { 0% { opacity: 0; transform: scale(.5); } 12% { opacity: 1; } 100% { opacity: 0; transform: scale(4.2); } }
+.halo {
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--tq-gold-light);
+  border-radius: 50%;
+  opacity: 0;
+  animation: tq-halo 1000ms cubic-bezier(.15, .7, .3, 1) 80ms both;
+}
+@keyframes tq-halo { from { opacity: .9; transform: scale(1); } to { opacity: 0; transform: scale(3.6); } }
+.ray { animation: tq-shoot 950ms cubic-bezier(.15, .7, .3, 1) var(--d) both; }
+@keyframes tq-shoot {
+  0% { opacity: 0; transform: rotate(var(--a)) translateY(-30px) scale(.3); }
+  15%, 60% { opacity: 1; }
+  100% { opacity: 0; transform: rotate(var(--a)) translateY(calc(var(--dist) * -1)) scale(1); }
+}
+
+/* Lluvia de la revelación sobre toda la pantalla; no recibe toques y se desmonta al terminar. */
+.rain { position: fixed; inset: 0; z-index: 3; overflow: hidden; pointer-events: none; contain: strict; }
+.wash {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 95% 60% at 50% 36%, rgb(255 240 200 / .78), rgb(236 211 162 / .3) 45%, rgb(236 211 162 / 0) 76%);
+  opacity: 0;
+  animation: tq-wash 820ms ease-out both;
+}
+@keyframes tq-wash { 0% { opacity: 0; } 18% { opacity: 1; } 100% { opacity: 0; } }
+.piece {
+  position: absolute;
+  top: -30px;
+  left: var(--l);
+  width: var(--s);
+  height: calc(var(--s) * 1.5);
+  border-radius: 2px;
+  background: var(--c);
+  opacity: 0;
+  animation: tq-fall var(--t) linear var(--d) both;
+  will-change: transform, opacity;
+}
+.piece.dot { height: var(--s); border-radius: 50%; }
+.piece.star { height: var(--s); border-radius: 0; }
+@keyframes tq-fall {
+  0% { opacity: 0; transform: translate3d(0, 0, 0) rotate(0deg); }
+  8%, 82% { opacity: 1; }
+  50% { transform: translate3d(var(--x), 54vh, 0) rotate(calc(var(--r) * .5)); }
+  100% { opacity: 0; transform: translate3d(calc(var(--x) * -.4), 108vh, 0) rotate(var(--r)); }
+}
+
+/* Nieve de fondo: nueve copos, siempre detrás del contenido. */
+.snow { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.snow i {
+  position: absolute;
+  top: -12px;
+  left: var(--l);
+  width: var(--s);
+  height: var(--s);
+  border-radius: 50%;
+  background: #f6f3ec;
+  opacity: var(--o);
+  animation: tq-snow var(--t) linear var(--d) infinite;
+  will-change: transform;
+}
+@keyframes tq-snow {
+  0% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(var(--x), 55vh, 0); }
+  100% { transform: translate3d(0, 110vh, 0); }
+}
+.sparkleA { animation: tq-twinkle 3400ms ease-in-out infinite alternate; }
+.sparkleB { animation: tq-twinkle 2600ms ease-in-out -900ms infinite alternate; }
+.sparkleC { animation: tq-twinkle 4200ms ease-in-out -2000ms infinite alternate; }
+@keyframes tq-twinkle { from { opacity: .3; transform: scale(.78) rotate(0deg); } to { opacity: 1; transform: scale(1.08) rotate(14deg); } }
+
+/* El contenido del resultado entra escalonado: título, banda, nombre del premio palabra por palabra, QR y código. */
+.shell[data-reveal] .title span { display: inline-block; animation: tq-rise 480ms cubic-bezier(.2, .8, .25, 1) 60ms both; }
+.shell[data-reveal] .title em { animation: tq-pop 640ms cubic-bezier(.2, .9, .3, 1.25) 160ms both; }
+.shell[data-reveal] .wish { animation: tq-rise 420ms cubic-bezier(.2, .8, .25, 1) 240ms both; }
+.shell[data-reveal] .lead { animation: tq-rise 480ms cubic-bezier(.2, .8, .25, 1) 320ms both; }
+.shell[data-reveal] .band { animation: tq-band 620ms cubic-bezier(.2, .8, .25, 1) both; }
+.shell[data-fresh] .prize { animation: none; }
+.shell[data-fresh] .prizeName span { display: inline-block; max-width: 100%; }
+.shell[data-reveal] .prizeName span { animation: tq-word 560ms cubic-bezier(.2, .9, .3, 1.3) calc(240ms + var(--i, 0) * 75ms) both; }
+.shell[data-reveal] :is(.prizeDesc, .voucher, .facts, .note, .message, .reward),
+.shell[data-reveal] .band > .primary { animation: tq-rise 480ms cubic-bezier(.2, .8, .25, 1) var(--at, 500ms) both; }
+.shell[data-reveal] .prizeDesc { --at: 600ms; }
+.shell[data-reveal] .voucher { --at: 700ms; }
+.shell[data-reveal] .facts { --at: 860ms; }
+.shell[data-reveal] .prize .note { --at: 940ms; }
+.shell[data-reveal="won"] .message { --at: 1020ms; }
+.shell[data-reveal="won"] .band > .note,
+.shell[data-reveal="won"] .reward { --at: 1080ms; }
+.shell[data-reveal="won"] .band > .primary { --at: 1140ms; }
+.shell[data-reveal="no_prize"] .band > .note,
+.shell[data-reveal="no_prize"] .reward { --at: 640ms; }
+.shell[data-reveal="no_prize"] .band > .primary { --at: 780ms; }
+@keyframes tq-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes tq-pop { from { opacity: 0; transform: translateY(10px) scale(.86); } to { opacity: 1; transform: none; } }
+@keyframes tq-band { from { transform: translateY(46px); } to { transform: none; } }
+@keyframes tq-word { from { opacity: 0; transform: translateY(18px) scale(.9) rotate(-3deg); } to { opacity: 1; transform: none; } }
+@keyframes tq-fade { from { opacity: 0; } to { opacity: 1; } }
 
 .wish { margin: 0; font: 700 19px/1.25 var(--tq-sans); color: #fff; }
 .lead { margin: 0; max-width: 30ch; font: 500 17px/1.45 var(--tq-sans); color: #fff; text-wrap: pretty; }
@@ -326,9 +524,13 @@
   .lead { font-size: 16px; }
 }
 
+/* Sin movimiento: nada se mece, cae ni estalla; el resultado entra con un fundido corto. */
 @media (prefers-reduced-motion: reduce) {
-  .sphereWrap[data-busy] .sphere,
-  .sphereWrap[data-busy] .ring,
-  .prize { animation: none; }
+  .snow, .rain, .ripple, .touchMark, .dust, .flash, .halo, .ray { display: none; }
+  .shell :is(.sparkle, .sphere, .glow, .prize, .wish, .lead, .band, .prizeDesc, .voucher, .facts, .note, .message, .reward, .primary),
+  .shell .title :is(span, em),
+  .shell .prizeName span { animation: none !important; }
+  .shell[data-reveal] .stage,
+  .shell[data-reveal] .band { animation: tq-fade 320ms ease-out both !important; }
   .primary, .secondary, .sphere { transition: none; }
 }

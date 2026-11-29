@@ -40,7 +40,7 @@ export async function GET(request: NextRequest) {
         take: limit,
       }),
     ]);
-    const participants = rows.map(({ id, createdAt, collections, participations, events, phone, phoneNormalized }) => {
+    const participants = rows.map(({ id, createdAt, collections, participations, events, phone, phoneNormalized, firstName, lastName, dniHash }) => {
       const cardIds = Array.from(new Set(collections.flatMap((col) => col.cards.map(({ card }) => card.publicId))));
       const winningPlay = participations.find((p) => p.status === 'WON' && p.prize);
       const rewardEvent = events.find((e) => e.eventType === 'ROUTE_COMPLETION_REWARD_ISSUED');
@@ -52,6 +52,9 @@ export async function GET(request: NextRequest) {
       const displayPhone = scope.admin.role === 'SUPERADMIN' ? (phoneNormalized ?? phone ?? null) : maskPhone(phone);
       return {
         id: `P-${id.slice(0, 8).toUpperCase()}`,
+        // Nombre de pila e inicial del apellido: alcanza para reconocer a la persona sin exponer el DNI.
+        displayName: [firstName?.trim(), lastName?.trim() ? `${lastName.trim().charAt(0).toUpperCase()}.` : ''].filter(Boolean).join(' ') || null,
+        registered: Boolean(dniHash),
         phone: displayPhone,
         phoneMasked: maskPhone(phone),
         createdAt,

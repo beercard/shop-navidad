@@ -1,12 +1,13 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
+import { CheckList, EmptyState, ErrorNote, FormField, PageIntro, SearchBox, SidePanel, StatusBadge, api, errorText, matches, toWebId, useToast } from "./ui";
 
 type Campaign = { id: string; name: string };
 type Location = { id: string; slug: string; name: string; sector: string | null; active: boolean; campaign: { id: string; name: string } | null; _count: { events: number } };
 type Merchant = { id: string; slug: string; name: string; sector: string | null; active: boolean; users?: { user: { id: string; name: string; email: string; active: boolean } }[]; prizes: { prizeId: string }[]; _count: { users: number; prizes: number; redemptions: number } };
 type User = { id: string; name: string; email: string; active: boolean };
-type Prize = { id: string; name: string };
+type Prize = { id: string; name: string; campaign?: { name: string } };
 const NO_ASSIGNED_USERS: NonNullable<Merchant["users"]> = [];
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
@@ -47,60 +48,109 @@ export function LocationsManager({ shopping, campaigns }: { shopping: string; ca
   </>;
 }
 
+type MerchantDraft = { id: string | null; name: string; sector: string; prizeIds: string[]; userIds: string[] };
+
 export function MerchantsManager({ shopping, canAssignUsers }: { shopping: string; canAssignUsers: boolean }) {
-  const [merchants, setMerchants] = useState<Merchant[]>([]);
+  const [merchants, setMerchants] = useState<Merchant[] | null>(null);
   const [users, setUsers] = useState<User[]>([]);
   const [prizes, setPrizes] = useState<Prize[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-  const [slug, setSlug] = useState(""); const [name, setName] = useState(""); const [sector, setSector] = useState("");
+  const [query, setQuery] = useState("");
+  const [onlyActive, setOnlyActive] = useState(false);
+  const [draft, setDraft] = useState<MerchantDraft | null>(null);
+  const [nameError, setNameError] = useState("");
+  const [formError, setFormError] = useState("");
+  const { toast, notify } = useToast();
+  useEffect(() => { setFormError(""); setNameError(""); }, [draft]);
   const load = useCallback(async () => {
     try {
       setError("");
       const [merchantData, userData, prizeData] = await Promise.all([
-        call<{ merchants: Merchant[] }>(`/api/admin/merchants?shoppingSlug=${shopping}`),
-        canAssignUsers ? call<{ users: User[] }>(`/api/admin/merchant-validators?shoppingSlug=${shopping}`) : Promise.resolve({ users: [] as User[] }),
-        call<{ prizes: Prize[] }>(`/api/admin/prizes?shoppingSlug=${shopping}`),
+        api<{ merchants: Merchant[] }>(`/api/admin/merchants?shoppingSlug=${shopping}`),
+        canAssignUsers ? api<{ users: User[] }>(`/api/admin/merchant-validators?shoppingSlug=${shopping}`) : Promise.resolve({ users: [] as User[] }),
+        api<{ prizes: Prize[] }>(`/api/admin/prizes?shoppingSlug=${shopping}`),
       ]);
       setMerchants(merchantData.merchants); setUsers(userData.users); setPrizes(prizeData.prizes);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "No se pudieron cargar los comercios."); }
+    } catch (cause) { setError(errorText(cause, "No pudimos cargar los comercios.")); }
   }, [shopping, canAssignUsers]);
   useEffect(() => { void load(); }, [load]);
-  async function create(event: FormEvent) {
-    event.preventDefault(); setBusy(true); setError(""); setNotice("");
-    try { await call("/api/admin/merchants", { method: "POST", body: JSON.stringify({ shoppingSlug: shopping, slug, name, sector: sector || null }) }); setSlug(""); setName(""); setSector(""); setNotice("Comercio creado."); await load(); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "No se pudo crear el comercio."); }
-    finally { setBusy(false); }
-  }
-  async function assign(merchant: Merchant, kind: "users" | "prizes", ids: string[]) {
-    setBusy(true); setError(""); setNotice("");
-    const endpoint = kind === "users" ? "users" : "prizes";
-    const key = kind === "users" ? "userIds" : "prizeIds";
-    try { await call(`/api/admin/merchants/${merchant.id}/${endpoint}`, { method: "PUT", body: JSON.stringify({ shoppingSlug: shopping, [key]: ids }) }); setNotice(kind === "users" ? "Validadores asignados." : "Premios habilitados para este comercio."); await load(); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "No se pudo guardar la asignación."); }
+
+  const all = merchants ?? [];
+  const visible = all.filter((merchant) => (!onlyActive || merchant.active) && (!query.trim() || matches(merchant.name, query) || matches(merchant.sector, query)));
+  const editing = draft?.id ? all.find((merchant) => merchant.id === draft.id) : undefined;
+  const openNew = () => { setNameError(""); setFormError(""); setDraft({ id: null, name: "", sector: "", prizeIds: [], userIds: [] }); };
+  const openEdit = (merchant: Merchant) => { setNameError(""); setFormError(""); setDraft({ id: merchant.id, name: merchant.name, sector: merchant.sector ?? "", prizeIds: merchant.prizes.map(({ prizeId }) => prizeId), userIds: (merchant.users ?? NO_ASSIGNED_USERS).map(({ user }) => user.id) }); };
+  const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((id) => b.includes(id));
+
+  async function save() {
+    if (!draft) return;
+    const name = draft.name.trim();
+    if (name.length < 2) { setNameError("Escribí el nombre del comercio."); setFormError("Revisá los campos marcados."); return; }
+    setNameError(""); setFormError(""); setBusy(true);
+    try {
+      let merchantId = draft.id;
+      if (editing) {
+        if (name !== editing.name || (draft.sector.trim() || null) !== (editing.sector ?? null)) await api(`/api/admin/merchants/${editing.id}`, { method: "PATCH", body: JSON.stringify({ shoppingSlug: shopping, name, sector: draft.sector.trim() || null }) });
+      } else {
+        // La dirección interna del comercio se arma sola a partir del nombre.
+        const base = toWebId(name) || "comercio";
+        const taken = new Set(all.map((merchant) => merchant.slug));
+        let slug = base; for (let n = 2; taken.has(slug); n += 1) slug = `${base}-${n}`;
+        merchantId = (await api<{ merchant: { id: string } }>("/api/admin/merchants", { method: "POST", body: JSON.stringify({ shoppingSlug: shopping, slug, name, sector: draft.sector.trim() || null }) })).merchant.id;
+      }
+      const previousPrizes = editing ? editing.prizes.map(({ prizeId }) => prizeId) : [];
+      const previousUsers = editing ? (editing.users ?? NO_ASSIGNED_USERS).map(({ user }) => user.id) : [];
+      if ((!editing || editing.active) && !sameSet(previousPrizes, draft.prizeIds)) await api(`/api/admin/merchants/${merchantId}/prizes`, { method: "PUT", body: JSON.stringify({ shoppingSlug: shopping, prizeIds: draft.prizeIds }) });
+      if (canAssignUsers && (!editing || editing.active) && !sameSet(previousUsers, draft.userIds)) await api(`/api/admin/merchants/${merchantId}/users`, { method: "PUT", body: JSON.stringify({ shoppingSlug: shopping, userIds: draft.userIds }) });
+      notify(editing ? `Guardamos los cambios de «${name}».` : `Comercio «${name}» agregado.`);
+      setDraft(null); await load();
+    } catch (cause) { setFormError(errorText(cause, "No pudimos guardar el comercio.")); await load(); }
     finally { setBusy(false); }
   }
   async function toggle(merchant: Merchant) {
-    setBusy(true); setError(""); setNotice("");
-    try { await call(`/api/admin/merchants/${merchant.id}`, { method: "PATCH", body: JSON.stringify({ shoppingSlug: shopping, active: !merchant.active }) }); setNotice(`Comercio ${merchant.active ? "desactivado" : "activado"}.`); await load(); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "No se pudo actualizar el comercio."); }
+    setBusy(true); setError("");
+    try { await api(`/api/admin/merchants/${merchant.id}`, { method: "PATCH", body: JSON.stringify({ shoppingSlug: shopping, active: !merchant.active }) }); notify(merchant.active ? `«${merchant.name}» quedó pausado: no puede validar canjes.` : `«${merchant.name}» está activo otra vez.`); await load(); }
+    catch (cause) { setError(errorText(cause, "No pudimos actualizar el comercio.")); }
     finally { setBusy(false); }
   }
-  return <>
-    <section className="panel"><h2>Nuevo comercio validador</h2><form onSubmit={create}><div className="form-grid"><label>Nombre<input value={name} onChange={(event) => setName(event.target.value)} required minLength={2} maxLength={120}/></label><label>Slug<input value={slug} onChange={(event) => setSlug(event.target.value.toLowerCase())} required minLength={2} maxLength={80} pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="jugueteria-centro"/></label><label>Sector<input value={sector} onChange={(event) => setSector(event.target.value)} maxLength={120}/></label></div><button className="primary" disabled={busy}>{busy ? "Guardando…" : "Crear comercio"}</button></form></section>
-    {error && <section className="panel" role="alert">{error}</section>}{notice && <section className="panel" role="status">{notice}</section>}
-    {!merchants.length ? <section className="panel empty">No hay comercios registrados para este shopping.</section> : merchants.map((merchant) => <MerchantRow key={merchant.id} merchant={merchant} users={users} prizes={prizes} canAssignUsers={canAssignUsers} busy={busy} onAssign={assign} onToggle={toggle}/>)}
-  </>;
-}
 
-function MerchantRow({ merchant, users, prizes, canAssignUsers, busy, onAssign, onToggle }: { merchant: Merchant; users: User[]; prizes: Prize[]; canAssignUsers: boolean; busy: boolean; onAssign: (merchant: Merchant, kind: "users" | "prizes", ids: string[]) => void; onToggle: (merchant: Merchant) => void }) {
-  const assignedUsers = merchant.users ?? NO_ASSIGNED_USERS;
-  const [userIds, setUserIds] = useState(assignedUsers.map(({ user }) => user.id));
-  const [prizeIds, setPrizeIds] = useState(merchant.prizes.map(({ prizeId }) => prizeId));
-  useEffect(() => { setUserIds(assignedUsers.map(({ user }) => user.id)); setPrizeIds(merchant.prizes.map(({ prizeId }) => prizeId)); }, [merchant, assignedUsers]);
-  return <section className="panel"><div className="panel-head"><div><h2>{merchant.name}</h2><p className="pending-note">/{merchant.slug} · {merchant.sector || "Sin sector"} · {merchant._count.redemptions} canjes</p></div><button className="secondary" disabled={busy} onClick={() => onToggle(merchant)}>{merchant.active ? "Desactivar" : "Activar"}</button></div>
-    <fieldset className="scope-options"><legend>Validadoras y validadores</legend>{canAssignUsers ? users.length ? users.map((user) => <label key={user.id}><input type="checkbox" checked={userIds.includes(user.id)} disabled={!merchant.active || busy} onChange={(event) => setUserIds((current) => event.target.checked ? [...current, user.id] : current.filter((id) => id !== user.id))}/>{user.name} · {user.email}</label>) : <p className="pending-note">No hay usuarios validadores activos asignados a este shopping. Crealos en Usuarios y roles.</p> : <p className="pending-note">Solo el superadministrador puede asignar cuentas validadoras a un comercio.</p>}{canAssignUsers && <button type="button" className="secondary" disabled={!merchant.active || busy} onClick={() => onAssign(merchant, "users", userIds)}>Guardar validadores</button>}</fieldset>
-    <fieldset className="scope-options"><legend>Premios que se pueden canjear aquí</legend>{prizes.length ? prizes.map((prize) => <label key={prize.id}><input type="checkbox" checked={prizeIds.includes(prize.id)} disabled={!merchant.active || busy} onChange={(event) => setPrizeIds((current) => event.target.checked ? [...current, prize.id] : current.filter((id) => id !== prize.id))}/>{prize.name}</label>) : <p className="pending-note">No hay premios registrados para este shopping.</p>}<button type="button" className="secondary" disabled={!merchant.active || busy} onClick={() => onAssign(merchant, "prizes", prizeIds)}>Guardar premios habilitados</button></fieldset>
-  </section>;
+  return <>
+    <PageIntro title="Comercios" description="Los locales que entregan premios. Cada uno valida los cupones de sus clientes desde el portal de comercios." action={<button type="button" className="primary" onClick={openNew}>＋ Agregar comercio</button>} />
+    <ErrorNote message={error} onRetry={() => void load()} />
+    {merchants === null && !error && <div className="loading" role="status">Cargando comercios…</div>}
+    {merchants !== null && <section className="panel adm-list">
+      <div className="adm-toolbar">
+        <SearchBox value={query} onChange={setQuery} label="Buscar comercio" placeholder="Buscar por nombre o rubro…" />
+        <label className="adm-check inline"><input type="checkbox" checked={onlyActive} onChange={(event) => setOnlyActive(event.target.checked)} /><span>Solo activos</span></label>
+        <span className="adm-count" aria-live="polite">{visible.length === all.length ? (all.length === 1 ? "1 comercio" : `${all.length} comercios`) : `${visible.length} de ${all.length} comercios`}</span>
+      </div>
+      {all.length === 0 ? <EmptyState title="Todavía no hay comercios cargados" hint="Agregá los locales que van a entregar premios." action={<button type="button" className="primary" onClick={openNew}>＋ Agregar comercio</button>} />
+        : visible.length === 0 ? <EmptyState title="Ningún comercio coincide con la búsqueda" hint="Probá con otra palabra o quitá el filtro." />
+        : <div className="table-wrap adm-table" role="region" aria-label="Lista de comercios" tabIndex={0}><table>
+          <thead><tr><th scope="col">Comercio</th><th scope="col">Premios que entrega</th><th scope="col">Canjes</th>{canAssignUsers && <th scope="col">Cuentas</th>}<th scope="col">Estado</th><th scope="col"><span className="adm-sr">Acciones</span></th></tr></thead>
+          <tbody>{visible.map((merchant) => <tr key={merchant.id} className={merchant.active ? undefined : "adm-row-off"}>
+            <th scope="row" className="adm-cell-main"><b>{merchant.name}</b><small>{merchant.sector || "Sin rubro cargado"}</small></th>
+            <td className="adm-cell-num">{merchant._count.prizes === 0 ? <span className="adm-warn-text">Ninguno</span> : merchant._count.prizes}</td>
+            <td className="adm-cell-num">{merchant._count.redemptions}</td>
+            {canAssignUsers && <td className="adm-cell-num">{merchant._count.users === 0 ? <span className="adm-warn-text">Sin cuenta</span> : merchant._count.users}</td>}
+            <td><StatusBadge on={merchant.active} /></td>
+            <td className="adm-actions"><button type="button" className="secondary adm-small" onClick={() => openEdit(merchant)}>Editar</button><button type="button" className="secondary adm-small" disabled={busy} onClick={() => void toggle(merchant)}>{merchant.active ? "Pausar" : "Activar"}</button></td>
+          </tr>)}</tbody>
+        </table></div>}
+    </section>}
+
+    <SidePanel open={Boolean(draft)} title={draft?.id ? "Editar comercio" : "Agregar comercio"} onClose={() => setDraft(null)} onSubmit={() => void save()} submitLabel={draft?.id ? "Guardar cambios" : "Agregar comercio"} busy={busy} error={formError}>
+      {draft && <>
+        <FormField label="Nombre del comercio" help="Como figura en el cartel del local." error={nameError}>{(props) => <input {...props} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} maxLength={120} autoFocus required />}</FormField>
+        <FormField label="Rubro o ubicación" optional help="Ej.: Gastronomía · Planta baja. Ayuda a encontrarlo en la lista.">{(props) => <input {...props} value={draft.sector} onChange={(event) => setDraft({ ...draft, sector: event.target.value })} maxLength={120} />}</FormField>
+        {editing && !editing.active ? <p className="adm-help">Este comercio está pausado. Activalo desde la lista para cambiar sus premios o cuentas.</p> : <>
+          <CheckList legend="Premios que entrega" searchLabel="Buscar premio" help="Los cupones de estos premios se pueden canjear en este local." options={prizes.map((prize) => ({ id: prize.id, label: prize.name, note: prize.campaign?.name }))} selected={draft.prizeIds} onChange={(prizeIds) => setDraft({ ...draft, prizeIds })} emptyText="Todavía no hay premios cargados. Agregalos en la sección Premios." />
+          {canAssignUsers ? <CheckList legend="Cuentas que validan canjes" searchLabel="Buscar cuenta" help="Las personas del local que ingresan al portal de comercios." options={users.map((user) => ({ id: user.id, label: user.name, note: user.email }))} selected={draft.userIds} onChange={(userIds) => setDraft({ ...draft, userIds })} emptyText="No hay cuentas de comercio para este shopping. Se crean en la sección Usuarios." />
+            : <p className="adm-help">Las cuentas de acceso de cada comercio las asigna el administrador general.</p>}
+        </>}
+      </>}
+    </SidePanel>
+    {toast}
+  </>;
 }

@@ -15,6 +15,8 @@ const paths: Record<string, ReactElement> = {
   clues: <path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.500 10.900c.6.5 1 1.200 1 2V16h5v-.1c0-.8.4-1.500 1-2A6 6 0 0 0 12 3Z" />,
   participants: <><circle cx="10" cy="8" r="3.500" /><path d="M3 20a7 7 0 0 1 14 0M16 12.500l2 2 3.500-4" /></>,
   reports: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
+  posters: <><circle cx="12" cy="14" r="7" /><path d="M10 5.500h4v2h-4zM12 3v2.500M9 13.500a3 3 0 0 1 3-3" /></>,
+  inventory: <path d="M3 8l9-5 9 5v8l-9 5-9-5V8ZM3 8l9 5 9-5M12 13v8" />,
 };
 
 export function AdminIcon({ name }: { name: string }) {

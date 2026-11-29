@@ -3370,3 +3370,363 @@
 .stage .progressChip b,
 .stage .progressChip small { color: #fff; }
 .stage .progressChipDot { background: var(--xmas-gold-light); }
+
+/* =========================================================================
+   TOQUE NAVIDEÑO — pantallas Esferas, Premios y Mis premios
+   ========================================================================= */
+.xmasScreen {
+  display: grid;
+  gap: 14px;
+  padding: 18px 14px 8px;
+}
+
+.xmasScreenHead h2 {
+  margin: 0 0 4px;
+  font: 700 26px/1.15 var(--brand-font-display, Georgia, serif);
+  color: var(--brand-text);
+}
+
+.xmasScreenHead p {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.45;
+  color: var(--brand-text-muted);
+}
+
+.xmasEmpty {
+  margin: 0;
+  padding: 18px 16px;
+  border-radius: 16px;
+  border: 1px dashed rgb(0 0 0 / 16%);
+  background: #fff;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--brand-text-muted);
+  text-align: center;
+}
+
+.xmasLinkButton {
+  justify-self: start;
+  min-height: 44px;
+  margin-top: 4px;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  display: inline-flex;
+  align-items: center;
+  color: var(--xmas-red-deep);
+  font: 700 14.5px/1 var(--brand-font-body, system-ui, sans-serif);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.xmasLinkButton:focus-visible,
+.mineSummary:focus-visible,
+.codeBox input:focus-visible,
+.codeBox button:focus-visible {
+  outline: 3px solid var(--brand-focus, #9e5c2e);
+  outline-offset: 3px;
+}
+
+/* Grilla de esferas */
+.sphereGrid {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.sphereCard {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 18px 10px 14px;
+  border-radius: 18px;
+  background: #fff;
+  border: 1px solid rgb(0 0 0 / 8%);
+  text-align: center;
+}
+
+.sphereBall {
+  position: relative;
+  width: 62px;
+  height: 62px;
+  margin: 8px 0 6px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 32% 28%, #f7e7c4 0%, var(--xmas-gold) 55%, #9a7436 100%);
+  color: #5a3d0f;
+  font: 700 20px/1 var(--brand-font-body, system-ui, sans-serif);
+  box-shadow: 0 8px 18px rgb(120 86 30 / 22%);
+}
+
+.sphereBall::before {
+  content: "";
+  position: absolute;
+  top: -9px;
+  left: 50%;
+  width: 16px;
+  height: 10px;
+  transform: translateX(-50%);
+  border-radius: 4px 4px 0 0;
+  background: #a98447;
+}
+
+.sphereCard b {
+  font: italic 700 19px/1.15 var(--font-playfair), "Playfair Display", Georgia, serif;
+  color: var(--brand-text);
+}
+
+.sphereCard small {
+  font-size: 12.5px;
+  color: var(--brand-text-muted);
+}
+
+.sphereDone {
+  border-color: transparent;
+  background: linear-gradient(160deg, var(--xmas-red-deep), var(--xmas-red));
+  box-shadow: 0 10px 22px rgb(142 11 22 / 22%);
+}
+
+.sphereDone .sphereBall {
+  background: radial-gradient(circle at 32% 28%, #fff 0%, #fbe9c6 60%, var(--xmas-gold-light) 100%);
+  color: var(--xmas-red-deep);
+}
+
+.sphereDone b,
+.sphereDone small {
+  color: #fff;
+}
+
+.sphereDone small {
+  opacity: 0.9;
+}
+
+.xmasNote {
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: #fffaf0;
+  border: 1px solid rgb(195 154 91 / 45%);
+}
+
+.xmasNote b {
+  font-size: 13px;
+  color: #7a5a22;
+}
+
+.xmasNote p {
+  margin: 4px 0 0;
+  font-size: 14.5px;
+  line-height: 1.45;
+  color: var(--brand-text);
+}
+
+.codeBox {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  border-radius: 18px;
+  background: var(--xmas-cream);
+}
+
+.codeBox label {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--brand-text);
+}
+
+.codeBox div {
+  display: flex;
+  gap: 8px;
+}
+
+.codeBox input {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1.5px solid rgb(0 0 0 / 18%);
+  background: #fff;
+  color: var(--brand-text);
+  font: 600 16px/1 var(--brand-font-utility, ui-monospace, monospace);
+}
+
+.codeBox button {
+  flex: none;
+  height: 48px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--xmas-red);
+  color: #fff;
+  font: 700 14.5px/1 var(--brand-font-body, system-ui, sans-serif);
+  cursor: pointer;
+}
+
+.codeBox button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Lista de premios */
+.prizeList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 10px;
+}
+
+.prizeItem {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 16px;
+  background: #fff;
+  border: 1px solid rgb(0 0 0 / 8%);
+}
+
+.prizeItem > div {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.prizeItem b {
+  font-size: 15.5px;
+  line-height: 1.25;
+  color: var(--brand-text);
+}
+
+.prizeItem p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--brand-text-muted);
+}
+
+.prizeItem small {
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: #7a5a22;
+}
+
+.prizeState {
+  flex: none;
+  padding: 5px 9px;
+  border-radius: 999px;
+  background: #e6f4ec;
+  color: #14613f;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.prizeOut {
+  opacity: 0.72;
+}
+
+.prizeOut .prizeState {
+  background: #eee;
+  color: #555;
+}
+
+/* Resumen de Mis premios */
+.mineSummary {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 16px;
+  background: linear-gradient(160deg, var(--xmas-red-deep), var(--xmas-red));
+  color: #fff;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.mineSummary b {
+  flex: none;
+  font: 700 22px/1 var(--brand-font-body, system-ui, sans-serif);
+  font-variant-numeric: tabular-nums;
+}
+
+.mineSummary span {
+  flex: 1;
+  font-size: 13.5px;
+  line-height: 1.35;
+}
+
+.mineSummary i {
+  flex: none;
+  font-style: normal;
+  font-size: 18px;
+}
+
+/* Cuatro pestañas: un poco más de aire que con cinco. */
+.stage .tab span {
+  font-size: 12px;
+}
+
+.stage .tabbar { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+/* Barra de navegación navideña: roja con filo dorado, cuatro secciones a todo el ancho. */
+.stage .tabbar,
+.stage[data-shopping="uniplaza"] .tabbar {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(180deg, var(--xmas-red) 0%, var(--xmas-red-deep) 100%);
+  border-top: 2px solid var(--xmas-gold);
+  box-shadow: 0 -10px 28px rgb(90 6 14 / 28%);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.stage .tab {
+  min-height: 56px;
+  gap: 4px;
+  border-radius: 14px;
+  color: rgb(255 255 255 / 86%);
+  font: 600 12px/1.1 var(--brand-font-body, sans-serif);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.stage .tab span {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.stage .tab svg {
+  width: 24px;
+  height: 24px;
+}
+
+.stage .tabActive,
+.stage[data-shopping="uniplaza"] .tabActive {
+  background: var(--xmas-cream);
+  color: var(--xmas-red-deep);
+  box-shadow: 0 4px 12px rgb(60 4 10 / 30%);
+}
+
+.stage .tabActive::after,
+.stage[data-shopping="uniplaza"] .tabActive::after {
+  content: none;
+}
+
+.stage .tab:focus-visible {
+  outline: 3px solid var(--xmas-gold-light);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage .tab { transition: none; }
+}

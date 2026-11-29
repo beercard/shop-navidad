@@ -270,8 +270,12 @@ export async function playCard(input: {
                 ],
               },
             });
-            // Tope diario por premio: entregas de hoy (día de Argentina) de los premios que tienen `dailyLimit`.
-            const dailyLimited = candidates.filter((prize) => prize.dailyLimit !== null).map((prize) => prize.id);
+            // Tope diario por premio (día de Argentina). Si el premio tiene `dailyLimit`, manda ese número.
+            // Si no lo tiene y la campaña usa `settings.autoPaceStock`, el tope del día se calcula solo:
+            // lo que queda de stock repartido entre los días que faltan, para que alcance hasta el cierre.
+            const autoPace = settingsRecord(campaign.settings).autoPaceStock === true;
+            const daysLeft = Math.max(1, Math.ceil((campaign.endsAt.getTime() - startOfArgentinaDay(now).getTime()) / 86_400_000));
+            const dailyLimited = candidates.filter((prize) => autoPace || prize.dailyLimit !== null).map((prize) => prize.id);
             const awardedToday = new Map<string, number>();
             if (dailyLimited.length) {
               const rows = await tx.participation.groupBy({
@@ -283,14 +287,22 @@ export async function playCard(input: {
                 if (row.prizeId) awardedToday.set(row.prizeId, row._count._all);
               }
             }
-            const eligible: typeof candidates = [];
-            for (const prize of candidates) {
-              // Tope por persona de este premio en particular.
-              if ((winsByPrize.get(prize.id) ?? 0) >= prize.maxPerPerson) continue;
-              if (prize.dailyLimit !== null && (awardedToday.get(prize.id) ?? 0) >= prize.dailyLimit) continue;
-              eligible.push(prize);
-            }
-            const pool = [...eligible];
+            const dailyCapFor = (prize: (typeof candidates)[number]): number | null => {
+              if (prize.dailyLimit !== null) return prize.dailyLimit;
+              if (!autoPace) return null;
+              // Stock que había al empezar el día, dividido por los días que quedan (incluido hoy).
+              return Math.ceil((prize.remainingStock + (awardedToday.get(prize.id) ?? 0)) / daysLeft);
+            };
+            const underDailyLimit = candidates.filter((prize) => {
+              const cap = dailyCapFor(prize);
+              return cap === null || (awardedToday.get(prize.id) ?? 0) < cap;
+            });
+            // Primero, premios que esta persona todavía no ganó (tope por persona de cada premio).
+            const eligible = underDailyLimit.filter((prize) => (winsByPrize.get(prize.id) ?? 0) < prize.maxPerPerson);
+            // Con `settings.alwaysWin`, si ya ganó todos los disponibles se permite repetir antes que dejarla sin premio.
+            // El stock y el tope diario se respetan siempre.
+            const allowRepeat = settingsRecord(campaign.settings).alwaysWin === true && eligible.length === 0;
+            const pool = allowRepeat ? [...underDailyLimit] : [...eligible];
             while (pool.length && !selected) {
               const weighted = chooseWeighted(pool);
               if (!weighted) break;
@@ -330,9 +342,11 @@ export async function playCard(input: {
           let expiresAt: Date | undefined;
           if (selected) {
             rawCode = newRedeemCode();
+            // Con `settings.couponsValidUntilCampaignEnd` el cupón vale hasta el cierre de la campaña; si no, 7 días.
+            const couponWindowMs = settingsRecord(campaign.settings).couponsValidUntilCampaignEnd === true ? Infinity : 7 * 24 * 60 * 60_000;
             expiresAt = new Date(
               Math.min(
-                now.getTime() + 7 * 24 * 60 * 60_000,
+                now.getTime() + couponWindowMs,
                 campaign.endsAt.getTime(),
                 selected.endsAt?.getTime() ?? Infinity,
               ),

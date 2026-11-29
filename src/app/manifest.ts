@@ -5,8 +5,8 @@ import type { MetadataRoute } from 'next';
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: '/',
-    name: 'Navidad Mágica',
-    short_name: 'Navidad Mágica',
+    name: 'Toque Navideño',
+    short_name: 'Toque Navideño',
     description: 'El recorrido de tarjetas y premios de Centenario Shopping y UniPlaza Shopping.',
     start_url: '/',
     scope: '/',

@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { parsePosterChannel, recordPosterView } from '@/lib/campaign-stats';
+import { getClientIp } from '@/lib/client-ip';
 import { readCompletionRewardState } from '@/lib/completion-reward';
 import { prisma } from '@/lib/db';
 import { apiError, serviceUnavailable } from '@/lib/http';
@@ -53,7 +55,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ sho
             status: 'ACTIVE',
             OR: [{ locationId: null }, { place: { active: true } }],
           },
-          select: { publicId: true, location: true, kind: true, place: { select: { sector: true } } },
+          select: { id: true, publicId: true, location: true, kind: true, place: { select: { sector: true } } },
           orderBy: { publicId: 'asc' },
         },
         clues: {
@@ -86,6 +88,19 @@ export async function GET(request: NextRequest, context: { params: Promise<{ sho
         })
       : null;
 
+    // Medición: una visita por cartel, visitante y día. No crea participante ni cookies y nunca interrumpe la respuesta.
+    const viewedCard = requestedCardId ? campaign.cards.find((card) => card.publicId === requestedCardId) : undefined;
+    const posterView = viewedCard
+      ? recordPosterView({
+          shoppingId: shopping.id,
+          campaignId: campaign.id,
+          cardId: viewedCard.id,
+          participantId: participant?.id ?? null,
+          visitorHash: sha256(`${getClientIp(request)}|${request.headers.get('user-agent') ?? ''}`),
+          channel: parsePosterChannel(request.nextUrl.searchParams.get('c')),
+        })
+      : null;
+
     const collectionProgress = participant
       ? await readCollectionProgress(participant.id, campaign.id)
       : { count: 0, cardIds: [] };
@@ -109,6 +124,8 @@ export async function GET(request: NextRequest, context: { params: Promise<{ sho
           include: { prize: { select: { id: true, name: true } } },
         })
       : null;
+
+    await posterView;
 
     return NextResponse.json(
       {

@@ -16,7 +16,7 @@ export default function ShoppingGateway() {
           const brand = getShoppingBrand(id);
           return (
             <Link key={id} href={`/${id}`} className="gateway-option">
-              {brand.logo.src && <Image src={brand.logo.src} alt="" width={160} height={72} unoptimized />}
+              {brand.logo.src && <Image src={brand.logo.src} alt="" width={160} height={72} unoptimized className={id === 'uniplaza' ? 'gateway-logo-dark' : undefined} />}
               <span><strong>{brand.name}</strong><small>{places[id]}</small></span>
               <b aria-hidden="true">→</b>
             </Link>
@@ -33,6 +33,7 @@ export default function ShoppingGateway() {
         .gateway-options{width:min(100%,460px);display:grid;gap:12px;text-align:left}
         .gateway-option{min-height:84px;padding:14px 16px;display:flex;align-items:center;gap:14px;border-radius:18px;background:#fff;color:#2a1a1a;text-decoration:none;box-shadow:0 10px 24px rgb(60 4 10 / 28%);transition:transform .15s}
         .gateway-option img{width:84px;height:48px;object-fit:contain;flex:none}
+        .gateway-option img.gateway-logo-dark{padding:8px;border-radius:10px;background:#203e4d}
         .gateway-option span{flex:1;min-width:0;display:grid;gap:2px}
         .gateway-option strong{font-size:17px}
         .gateway-option small{font-size:13px;color:#6b5a5a}
