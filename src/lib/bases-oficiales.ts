@@ -541,9 +541,11 @@ const PRIZES: Partial<Record<ShoppingBrandId, string[]>> = {
 ],
 };
 
-// Texto que algunos shoppings agregaron al párrafo de Premios (UniPlaza, versión del 30/11/2026).
+// Texto que agregaron al párrafo de Premios Centenario y UniPlaza (versiones del 30/11/2026).
+const DISCOUNT_NOTE = 'En el caso de cupones de descuentos, esas promociones no son acumulables con otras promociones, y el medio de pago aceptado en cada local sería efectivo o transferencia. En caso de descuento sobre artículos seleccionados, consultar en el local adherido producto, precio y forma de pago.';
 const PRIZES_NOTE: Partial<Record<ShoppingBrandId, string>> = {
-  uniplaza: 'En el caso de cupones de descuentos, esas promociones no son acumulables con otras promociones, y el medio de pago aceptado en cada local sería efectivo o transferencia. En caso de descuento sobre artículos seleccionados, consultar en el local adherido producto, precio y forma de pago.',
+  centenario: DISCOUNT_NOTE,
+  uniplaza: DISCOUNT_NOTE,
 };
 
 /** Nota extra del párrafo de Premios para el shopping, o cadena vacía. */
