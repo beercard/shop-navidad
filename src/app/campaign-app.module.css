@@ -3414,13 +3414,13 @@
   background: var(--xmas-cream);
 }
 
-.xmasSteps h2 {
+.xmasSteps > h2 {
   margin: 0 0 12px;
   font: 700 19px/1.2 var(--brand-font-display, Georgia, serif);
   color: var(--brand-text);
 }
 
-.xmasSteps ol {
+.xmasSteps > ol {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -3428,20 +3428,21 @@
   gap: 12px;
 }
 
-/* Columna fija para el ícono: los cuatro títulos arrancan en la misma línea vertical. */
-.xmasSteps li {
+/* Columna fija para el ícono: los cuatro títulos arrancan en la misma línea vertical.
+   Selectores con ">" para que no alcancen al diálogo "Cómo se juega", que vive dentro de esta sección. */
+.xmasSteps > ol > li {
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr);
   align-items: start;
   column-gap: 12px;
 }
 
-.xmasSteps li + li {
+.xmasSteps > ol > li + li {
   padding-top: 12px;
   border-top: 1px solid rgb(120 20 30 / 9%);
 }
 
-.xmasSteps li > .howIcon {
+.xmasSteps > ol > li > .howIcon {
   width: 44px;
   height: 44px;
   margin: 0;
@@ -3450,21 +3451,21 @@
   color: var(--xmas-red, #b3121f);
 }
 
-.xmasSteps li div {
+.xmasSteps > ol > li > div {
   display: grid;
   gap: 3px;
   min-width: 0;
   padding-top: 2px;
 }
 
-.xmasSteps li b {
+.xmasSteps > ol > li b {
   font-size: 15px;
   line-height: 1.25;
   color: var(--brand-text);
   text-wrap: balance;
 }
 
-.xmasSteps li div span {
+.xmasSteps > ol > li > div span {
   font-size: 13.5px;
   line-height: 1.4;
   color: var(--brand-text-muted);
