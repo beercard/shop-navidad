@@ -27,7 +27,8 @@ const MALL_SITES: Record<ShoppingBrandId, string> = {
 };
 
 // Logos entregados en blanco sobre transparente: necesitan una placa del color de la marca.
-const WHITE_LOGOS: ReadonlySet<ShoppingBrandId> = new Set(['uniplaza']);
+// Logos blancos que van sobre fondo oscuro. UniPlaza usa desde el 30/11 su logo a color, sobre fondo claro.
+const WHITE_LOGOS: ReadonlySet<ShoppingBrandId> = new Set([]);
 
 const NAME_PATTERN = /^[\p{L}][\p{L}\s'’.-]{1,59}$/u;
 

@@ -160,7 +160,7 @@ export const shoppingBrands: Record<ShoppingBrandId, BrandTheme> = {
     name: "UniPlaza Shopping",
     shortName: "UniPlaza",
     logo: {
-      src: "/brand/uniplaza-logo.png",
+      src: "/brand/uniplaza-logo-color.png",
       lightSrc: null,
       alt: "UniPlaza Shopping",
       wordmark: "UniPlaza Shopping",

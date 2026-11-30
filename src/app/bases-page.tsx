@@ -37,7 +37,7 @@ export async function BasesPage({ shopping }: { shopping: ShoppingBrandId }) {
       <header className={styles.header}>
         <Link href={`/${shopping}`} className={styles.back}>← Volver al Toque Navideño</Link>
         {brand.logo.src && (
-          <span className={styles.logo} data-dark={shopping === 'uniplaza' ? true : undefined}>
+          <span className={styles.logo}>
             <Image src={brand.logo.src} alt={brand.logo.alt} width={220} height={70} unoptimized style={{ height: shopping === 'sarmiento' ? 64 : 40, width: 'auto' }} />
           </span>
         )}

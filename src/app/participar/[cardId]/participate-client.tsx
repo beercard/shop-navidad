@@ -79,7 +79,8 @@ const CAMPAIGN_START = Date.parse('2026-12-01T00:00:00-03:00');
 const CAMPAIGN_END = Date.parse('2026-12-25T00:00:00-03:00');
 
 // Logos entregados en blanco sobre transparente: van directo sobre el rojo, sin placa blanca.
-const WHITE_LOGOS: ReadonlySet<ShoppingBrandId> = new Set(['uniplaza']);
+// Logos blancos que van sobre fondo oscuro. UniPlaza usa desde el 30/11 su logo a color, sobre fondo claro.
+const WHITE_LOGOS: ReadonlySet<ShoppingBrandId> = new Set([]);
 
 const WISH_LABEL: Record<Wish, string> = {
   Paz: 'Esfera de la Paz',

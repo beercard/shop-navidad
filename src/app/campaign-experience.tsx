@@ -33,7 +33,7 @@ const VIEWS: Array<{ id: View; label: string }> = [
 // Los nombres anteriores de las pestañas siguen abriendo la sección equivalente.
 const HASH_VIEWS: Record<string, View> = { inicio: 'inicio', esferas: 'esferas', descubrir: 'esferas', jugar: 'esferas', premios: 'premios', 'mis-premios': 'mis-premios', progreso: 'mis-premios' };
 const HERO_PHOTOS: Record<ShoppingBrandId, string> = { centenario: '/campaign/centenario/fachada-oficial.webp', uniplaza: '/campaign/uniplaza/fachada-oficial.jpg', sarmiento: '/campaign/sarmiento/fachada-oficial.jpg' };
-const LOGO_SIZES: Record<ShoppingBrandId, [number, number]> = { centenario: [584, 161], uniplaza: [661, 172], sarmiento: [996, 591] };
+const LOGO_SIZES: Record<ShoppingBrandId, [number, number]> = { centenario: [584, 161], uniplaza: [662, 172], sarmiento: [996, 591] };
 
 /** Quita las marcas técnicas de los premios de demostración para mostrar un título limpio. */
 export function formatPrizeName(raw?: string | null): { title: string; isDemo: boolean } {
@@ -120,7 +120,7 @@ export function CampaignExperience({ initialShopping }: { initialShopping: Shopp
         <header className={styles.topbar}>
           <a className={styles.brand} href="#inicio" onClick={(event) => { event.preventDefault(); goTo('inicio'); }}>
             {brand.logo.src ? (
-              <span className={`${styles.brandLogo} ${shopping === 'uniplaza' ? styles.brandLogoDark : ''}`}>
+              <span className={styles.brandLogo}>
                 <Image src={brand.logo.src} alt={brand.logo.alt} width={LOGO_SIZES[shopping][0]} height={LOGO_SIZES[shopping][1]} unoptimized priority style={{ height: shopping === 'sarmiento' ? 44 : 34, width: 'auto' }} />
               </span>
             ) : (
