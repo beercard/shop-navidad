@@ -42,7 +42,7 @@ export const BASES_BLOCKS: BasesBlock[] = [
     "p": "Vigencia: El Concurso estará vigente el día 1/12/26 hasta el 24/12/2026 o hasta agotar stock de premios, lo que suceda primero (en adelante el “Plazo de Vigencia”)."
   },
   {
-    "p": "Premios: El Premio no podrá ser canjeable por dinero en efectivo ni ningún otro producto o servicios.  Se detallan a continuación los premios disponibles:",
+    "p": "Premios: El Premio no podrá ser canjeable por dinero en efectivo ni ningún otro producto o servicios.{PREMIOS_NOTA} Se detallan a continuación los premios disponibles:",
     "prizes": true
   },
   {
@@ -183,6 +183,17 @@ const PRIZES: Partial<Record<ShoppingBrandId, string[]>> = {
   "Delidrinks – Cerveza Peroni 330 ml. (24 pares)"
 ],
 };
+
+// Texto que algunos shoppings agregaron al párrafo de Premios (UniPlaza, versión del 30/11/2026).
+const PRIZES_NOTE: Partial<Record<ShoppingBrandId, string>> = {
+  uniplaza: 'En el caso de cupones de descuentos, esas promociones no son acumulables con otras promociones, y el medio de pago aceptado en cada local sería efectivo o transferencia. En caso de descuento sobre artículos seleccionados, consultar en el local adherido producto, precio y forma de pago.',
+};
+
+/** Nota extra del párrafo de Premios para el shopping, o cadena vacía. */
+export function prizesNote(shopping: ShoppingBrandId): string {
+  const note = PRIZES_NOTE[shopping];
+  return note ? ` ${note}` : '';
+}
 
 /** Lista de premios de las bases oficiales del shopping, o null si ese shopping todavía no entregó sus bases. */
 export function officialPrizes(shopping: ShoppingBrandId): string[] | null {
