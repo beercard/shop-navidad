@@ -1,4 +1,4 @@
-const CACHE_NAME = 'navidad-magica-static-v9';
+const CACHE_NAME = 'navidad-magica-static-v10';
 const OFFLINE_URL = '/offline';
 
 // La pantalla sin conexión se guarda junto con sus scripts y estilos: si faltara alguno, sin internet el
@@ -58,13 +58,16 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
 
   // Never store participation, account, admin, redemption, or other API responses.
-  if (
-    url.pathname.startsWith('/api/') ||
-    url.pathname.startsWith('/admin') ||
-    url.pathname.startsWith('/qa') ||
-    /^\/(?:centenario|uniplaza|sarmiento)\/[^/]+/.test(url.pathname) ||
-    url.pathname.startsWith('/participar/')
-  ) return;
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/admin') || url.pathname.startsWith('/qa')) return;
+
+  // Esferas (QR/NFC), bases y rutas de participación: nunca se guardan, pero si alguien escanea sin conexión
+  // ve la pantalla "Te quedaste sin conexión" en lugar del error del navegador.
+  if (/^\/(?:centenario|uniplaza|sarmiento)\/[^/]+/.test(url.pathname) || url.pathname.startsWith('/participar/')) {
+    if (request.mode === 'navigate') {
+      event.respondWith(fetch(request).catch(async () => (await caches.match(OFFLINE_URL)) || Response.error()));
+    }
+    return;
+  }
 
   if (url.pathname.startsWith('/_next/static/')) {
     event.respondWith(caches.open(CACHE_NAME).then(async (cache) => {

@@ -34,6 +34,8 @@ async function queryCampaign(shoppingSlug: string, requestedCampaign: string | u
   if (!shopping?.active) return { shopping: null, campaign: null };
   const now = new Date();
   const campaign = await prisma.campaign.findFirst({
+    // Si hubiera más de una campaña activa en el shopping, siempre se elige la misma.
+    orderBy: [{ startsAt: 'desc' }, { id: 'asc' }],
     where: {
       shoppingId: shopping.id,
       ...(requestedCampaign ? { slug: requestedCampaign } : {}),

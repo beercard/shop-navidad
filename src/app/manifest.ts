@@ -7,7 +7,7 @@ export default function manifest(): MetadataRoute.Manifest {
     id: '/',
     name: 'Toque Navideño',
     short_name: 'Toque Navideño',
-    description: 'El recorrido de tarjetas y premios de Centenario Shopping y UniPlaza Shopping.',
+    description: 'Encontrá las esferas con deseos, hacé tu toque y llevate un premio en Centenario, UniPlaza y Sarmiento Shopping.',
     start_url: '/',
     scope: '/',
     display: 'standalone',

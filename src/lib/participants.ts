@@ -224,6 +224,7 @@ export async function registerOrRecoverParticipant(input: PreregistrationInput):
 
   const now = new Date();
   const campaign = await prisma.campaign.findFirst({
+    orderBy: [{ startsAt: 'desc' }, { id: 'asc' }],
     where: {
       shoppingId: shopping.id,
       ...(input.campaignSlug ? { slug: input.campaignSlug } : {}),

@@ -115,7 +115,7 @@
 .admin-app .stats-toolbar p { margin: 6px 0 0; font-size: 14px; line-height: 1.45; color: var(--a-muted); }
 .admin-app .stats-campaign { display: grid; gap: 6px; font-size: 14px; color: var(--a-muted); min-width: 0; }
 .admin-app .stats-campaign select { max-width: 100%; }
-.admin-app .stats-toolbar-actions { display: flex; align-items: center; gap: 14px; margin-left: auto; }
+.admin-app .stats-toolbar-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 14px; margin-left: auto; }
 .admin-app .stats-toolbar-actions .stats-updated { margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .admin-app .notice.stats-info { background: #eef1e8; color: #2f4138; }
 .admin-app .notice.stats-warn { background: #fdf0d9; color: #6b3d06; border: 1px solid #e3b565; margin-bottom: 12px; }

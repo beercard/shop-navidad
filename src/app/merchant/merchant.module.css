@@ -159,7 +159,7 @@
 .verdict[data-tone="valid"] .verdictTitle { margin-top: 6px; }
 .verdictLabel { display: block; font-size: 18px; font-weight: 600; letter-spacing: 0; opacity: .92; }
 .verdictFor { font-size: 20px; font-weight: 600; overflow-wrap: anywhere; }
-.idCheck { display: grid; gap: 2px; padding: 14px 16px; border: 2px solid var(--ink); border-radius: 16px; background: #fff; text-align: center; }
+.idCheck { display: grid; gap: 2px; padding: 14px 16px; border: 2px solid var(--ink); border-radius: 16px; background: var(--card); color: var(--ink); text-align: center; }
 .idCheck span { font-size: 15px; font-weight: 700; }
 .idCheck strong { font-size: 30px; letter-spacing: .02em; font-variant-numeric: tabular-nums; }
 .idCheck small { font-size: 14px; color: var(--muted); }

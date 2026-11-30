@@ -36,6 +36,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ sho
     const campaign = isLinkedCampaignActive
       ? location.campaign
       : await prisma.campaign.findFirst({
+          orderBy: [{ startsAt: 'desc' }, { id: 'asc' }],
           where: { shoppingId: location.shoppingId, status: 'ACTIVE', startsAt: { lte: now }, endsAt: { gt: now } },
           select: { id: true, slug: true },
         });

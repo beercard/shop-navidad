@@ -1,16 +1,31 @@
 {
   "id": "/centenario",
-  "name": "Navidad Mágica · Centenario Shopping",
+  "name": "Toque Navideño · Centenario Shopping",
   "short_name": "Centenario",
-  "description": "Esta Navidad, vivila en Centenario: encontrá las postas y girá por regalos para disfrutar en familia.",
+  "description": "Llegó el Toque Navideño a Centenario: encontrá las esferas con deseos, hacé tu toque y llevate un premio.",
   "start_url": "/centenario",
   "scope": "/centenario",
   "display": "standalone",
   "background_color": "#fffdf8",
   "theme_color": "#203f34",
   "icons": [
-    { "src": "/pwa/centenario-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/pwa/centenario-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "/pwa/centenario-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "/pwa/centenario-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa/centenario-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa/centenario-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ]
 }

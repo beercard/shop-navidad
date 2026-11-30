@@ -1,0 +1,31 @@
+{
+  "id": "/sarmiento",
+  "name": "Toque Navideño · Sarmiento Shopping",
+  "short_name": "Sarmiento",
+  "description": "Llegó el Toque Navideño a Sarmiento: encontrá las esferas con deseos, hacé tu toque y llevate un premio.",
+  "start_url": "/sarmiento",
+  "scope": "/sarmiento",
+  "display": "standalone",
+  "background_color": "#fffdf8",
+  "theme_color": "#e4156f",
+  "icons": [
+    {
+      "src": "/pwa/navidad-magica-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa/navidad-magica-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa/navidad-magica-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

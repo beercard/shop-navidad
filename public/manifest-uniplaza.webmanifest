@@ -1,16 +1,31 @@
 {
   "id": "/uniplaza",
-  "name": "Navidad Mágica · UniPlaza Shopping",
+  "name": "Toque Navideño · UniPlaza Shopping",
   "short_name": "UniPlaza",
-  "description": "Esta Navidad, UniPlaza se vive: recorré las postas y descubrí qué sorpresa te espera.",
+  "description": "Llegó el Toque Navideño a UniPlaza: encontrá las esferas con deseos, hacé tu toque y llevate un premio.",
   "start_url": "/uniplaza",
   "scope": "/uniplaza",
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#203e4d",
   "icons": [
-    { "src": "/pwa/uniplaza-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/pwa/uniplaza-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "/pwa/uniplaza-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "/pwa/uniplaza-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa/uniplaza-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa/uniplaza-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ]
 }
