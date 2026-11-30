@@ -1,6 +1,8 @@
 // Bases y condiciones oficiales del concurso "Toque Navideño", transcriptas de los documentos
 // entregados por cada shopping (TOQUE NAVIDEÑO <SHOPPING> BASES Y CONDICIONES.docx, 30/11/2026).
-// El texto legal es el mismo en los dos; cambia solo la lista de premios. No editar el texto sin un documento nuevo.
+// El texto legal es el mismo en los dos; cambia solo la lista de premios. {SHOPPING} se reemplaza por el nombre del shopping.
+// Correcciones sobre los documentos (30/11/2026): el nombre del shopping en las cláusulas de imagen y de decisiones
+// del organizador venía mal copiado, y se hablaba de "girar la ruleta" en lugar de hacer el toque.
 import type { ShoppingBrandId } from '@/lib/brand';
 
 export type BasesBlock = { p: string; prizes?: true } | { list: string[] };
@@ -20,7 +22,7 @@ export const BASES_BLOCKS: BasesBlock[] = [
   {
     "list": [
       "Se acerque al cartel de promoción que tiene los códigos QR para acceder al sitio web de la promoción.",
-      "En forma voluntaria, gratuita y según su exclusivo criterio, hagan toque en el lugar indicado, ingresen al sitio web, dejen sus datos (nombre y apellido, número de teléfono y dni) y giren 1 vez la ruleta para recibir un premio instantáneo",
+      "En forma voluntaria, gratuita y según su exclusivo criterio, hagan toque en el lugar indicado, ingresen al sitio web, dejen sus datos (nombre y apellido, número de teléfono y dni) y hagan su toque para recibir un premio instantáneo",
       "Podrán participar una sola vez por persona durante la vigencia de la promoción, en cada uno de los 10 carteles con los códigos de acceso al sitio, que están distribuidos por el shopping.",
       "El ganador deberá presentarse con el cupón digital que detalle el premio en el local que brinda el mismo.",
       "Cada cupón tiene un código único que será solicitado por el local donde se haga uso y/o entrega del premio por única vez.",
@@ -40,7 +42,7 @@ export const BASES_BLOCKS: BasesBlock[] = [
     "p": "Vigencia: El Concurso estará vigente el día 1/12/26 hasta el 24/12/2026 o hasta agotar stock de premios, lo que suceda primero (en adelante el “Plazo de Vigencia”)."
   },
   {
-    "p": "Premios: El Premio no podrá ser canjeable por dinero en efectivo ni ningún otro producto o servicios.  Se detallan a continuación los premios que están en la ruleta:",
+    "p": "Premios: El Premio no podrá ser canjeable por dinero en efectivo ni ningún otro producto o servicios.  Se detallan a continuación los premios disponibles:",
     "prizes": true
   },
   {
@@ -50,13 +52,13 @@ export const BASES_BLOCKS: BasesBlock[] = [
     "p": "Daños y Perjuicios. El Organizador no se responsabiliza por los daños y perjuicios que pudieran sufrir los Participantes, el Ganador y/o terceros en su persona o bienes, con motivo y/o en ocasión del presente Concurso y/o con motivo de la realización del Concurso, incluyendo, pero sin limitarse a fallas, defectos en el uso del Premio o cualquier otro daño causado y/u originado por terceros ajenos al Organizador."
   },
   {
-    "p": "El/la ganador/a de este concurso autoriza a Sarmiento Shopping (Ceshma SA) a difundir su nombre e imagen y los de su grupo familiar en los medios y formas que considere conveniente, sin derecho a compensación o retribución alguna."
+    "p": "El/la ganador/a de este concurso autoriza a {SHOPPING} (Ceshma S.A.) a difundir su nombre e imagen y los de su grupo familiar en los medios y formas que considere conveniente, sin derecho a compensación o retribución alguna."
   },
   {
     "p": "El sólo hecho de participar en la promoción, implica el conocimiento y aceptación de todas y cada una de las cláusulas que componen estas bases."
   },
   {
-    "p": "Sarmiento Shopping (Ceshma S.A. podrá decidir unilateralmente sobre cualquier punto o cuestión que estuviese o no contemplada en las presentes bases, reservándose el derecho exclusivo de interpretar las mismas. Cuando circunstancias no imputables a la sociedad organizadora ni previstas en estas bases o que constituyen caso fortuito o fuerza mayor lo justifiquen, Sarmiento Shopping (Ceshma S.A.) podrá suspender, ampliar, cancelar o modificar la promoción, publicitando los hechos y la resolución a adoptar de la misma forma en que se publicitan las presentes bases, supuestos en los cuales los participantes no tendrán derecho a reclamo alguno. Toda modificación que se realice será sin alterar la esencia de la promoción, siendo las decisiones tomadas inapelables."
+    "p": "{SHOPPING} (Ceshma S.A.) podrá decidir unilateralmente sobre cualquier punto o cuestión que estuviese o no contemplada en las presentes bases, reservándose el derecho exclusivo de interpretar las mismas. Cuando circunstancias no imputables a la sociedad organizadora ni previstas en estas bases o que constituyen caso fortuito o fuerza mayor lo justifiquen, {SHOPPING} (Ceshma S.A.) podrá suspender, ampliar, cancelar o modificar la promoción, publicitando los hechos y la resolución a adoptar de la misma forma en que se publicitan las presentes bases, supuestos en los cuales los participantes no tendrán derecho a reclamo alguno. Toda modificación que se realice será sin alterar la esencia de la promoción, siendo las decisiones tomadas inapelables."
   }
 ];
 
