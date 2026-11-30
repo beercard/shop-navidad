@@ -1,4 +1,5 @@
 import { Prisma, type Participation, type Prize } from '@prisma/client';
+import { isTransientTransactionError } from '@/lib/tx-retry';
 import { evaluateAndIssueCompletionReward, readCompletionRewardState } from '@/lib/completion-reward';
 import { prisma } from '@/lib/db';
 import { findOrCreateParticipant, readCollectionProgress } from '@/lib/participants';
@@ -492,7 +493,7 @@ export async function playCard(input: {
       if (error instanceof GameError) throw error;
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&
-        (error.code === 'P2034' || error.code === 'P2002') &&
+        (isTransientTransactionError(error) || error.code === 'P2002') &&
         attempt < 7
       ) {
         await new Promise((resolve) => setTimeout(resolve, 18 + Math.random() * 40 * (attempt + 1)));

@@ -40,7 +40,7 @@ function PasswordField({ label, value, onChange, autoComplete, hint, minLength }
     <div className={styles.passwordWrap}>
       <input id={id} className={styles.input} type={visible ? "text" : "password"} autoComplete={autoComplete} autoCapitalize="none" autoCorrect="off" spellCheck={false} minLength={minLength} maxLength={200} value={value} required aria-describedby={hint || caps ? `${id}-hint` : undefined}
         onChange={(event) => onChange(event.target.value)} onKeyUp={(event) => setCaps(event.getModifierState("CapsLock"))} onBlur={() => setCaps(false)} />
-      <button type="button" className={styles.reveal} aria-pressed={visible} aria-label={visible ? "Ocultar contraseña" : "Mostrar contraseña"} onClick={() => setVisible((current) => !current)}>{visible ? <EyeOffIcon /> : <EyeIcon />}<span aria-hidden="true">{visible ? "Ocultar" : "Ver"}</span></button>
+      <button type="button" className={styles.reveal} aria-pressed={visible} aria-label={visible ? "Ocultar contraseña" : "Ver contraseña"} onClick={() => setVisible((current) => !current)}>{visible ? <EyeOffIcon /> : <EyeIcon />}<span aria-hidden="true">{visible ? "Ocultar" : "Ver"}</span></button>
     </div>
     {(hint || caps) && <p id={`${id}-hint`} className={styles.hint}>{caps ? <strong>Bloq Mayús está activado. </strong> : null}{hint}</p>}
   </div>;

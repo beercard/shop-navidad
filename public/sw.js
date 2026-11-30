@@ -1,9 +1,21 @@
-const CACHE_NAME = 'navidad-magica-static-v8';
+const CACHE_NAME = 'navidad-magica-static-v9';
 const OFFLINE_URL = '/offline';
+
+// La pantalla sin conexión se guarda junto con sus scripts y estilos: si faltara alguno, sin internet el
+// navegador mostraría el error genérico de la aplicación en lugar del aviso.
+async function precacheOffline() {
+  const cache = await caches.open(CACHE_NAME);
+  const response = await fetch(OFFLINE_URL, { cache: 'reload' });
+  if (!response.ok) throw new Error('No se pudo guardar la pantalla sin conexión.');
+  const html = await response.clone().text();
+  await cache.put(OFFLINE_URL, response);
+  const assets = [...new Set([...html.matchAll(/(?:src|href)="(\/_next\/static\/[^"?#]+)"/g)].map((match) => match[1]))];
+  await Promise.all(assets.map((asset) => cache.add(asset).catch(() => undefined)));
+}
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
-  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.add(OFFLINE_URL)));
+  event.waitUntil(precacheOffline());
 });
 
 self.addEventListener('activate', (event) => {
@@ -21,7 +33,7 @@ self.addEventListener('push', (event) => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch { data = {}; }
   const url = typeof data.url === 'string' && data.url.startsWith('/') && !data.url.startsWith('//') ? data.url : '/';
-  event.waitUntil(self.registration.showNotification(data.title || 'Navidad Mágica', {
+  event.waitUntil(self.registration.showNotification(data.title || 'Toque Navideño', {
     body: data.body || '',
     tag: data.tag,
     icon: '/pwa/navidad-magica-192.png',

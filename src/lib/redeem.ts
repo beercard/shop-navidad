@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/db';
+import { isTransientTransactionError } from '@/lib/tx-retry';
 import { sha256 } from '@/lib/security';
 import { logAudit } from '@/lib/admin';
 
@@ -172,7 +173,7 @@ export async function validateRedemption(input: {
       );
     } catch (error) {
       if (error instanceof RedeemError) throw error;
-      if (error && typeof error === 'object' && 'code' in error && error.code === 'P2034') {
+      if (isTransientTransactionError(error)) {
         if (attempt < 3) {
           await new Promise((resolve) => setTimeout(resolve, 15 + Math.random() * 25 * (attempt + 1)));
           continue;
