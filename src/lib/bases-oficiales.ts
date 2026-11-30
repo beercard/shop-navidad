@@ -62,362 +62,31 @@ export const BASES_BLOCKS: BasesBlock[] = [
   }
 ];
 
-export type PrizeGroup = { local: string; items: string[] };
+// Sarmiento publica los premios con el stock real cargado en el panel (pedido del 30/11/2026): la página de bases
+// los lee de la base de datos en lugar de una lista fija.
+const LIVE_PRIZES: ReadonlySet<ShoppingBrandId> = new Set(['sarmiento']);
 
-// Sarmiento lista sus premios agrupados por local (documento del 30/11/2026).
-const PRIZE_GROUPS: Partial<Record<ShoppingBrandId, PrizeGroup[]>> = {
-  sarmiento: [
-    {
-      "local": "Wanama",
-      "items": [
-        "25% - Todo el local – 100 vouchers"
-      ]
-    },
-    {
-      "local": "Tropea",
-      "items": [
-        "20% - Todo el local – 15 vouchers",
-        "Voucher de $20000 – 15 vouchers"
-      ]
-    },
-    {
-      "local": "Peuque",
-      "items": [
-        "20% - Todo el local – 15 vouchers",
-        "30% - Accesorios – 15 vouchers",
-        "Voucher de $20000 – 15 vouchers"
-      ]
-    },
-    {
-      "local": "Yagmour",
-      "items": [
-        "30% - Todo el local – 50 vouchers"
-      ]
-    },
-    {
-      "local": "Cheeky",
-      "items": [
-        "30% - Todo el local – 50 vouchers"
-      ]
-    },
-    {
-      "local": "Vision Confort",
-      "items": [
-        "20% - Todo el local – 20 vouchers",
-        "30% - Todo el local – 10 vouchers",
-        "50% Productos seleccionados – 1 voucher"
-      ]
-    },
-    {
-      "local": "Penguin – Brooksfield",
-      "items": [
-        "20% - Todo el local – 15 vouchers",
-        "30% - Productos seleccionados - 20 vouchers"
-      ]
-    },
-    {
-      "local": "Cardón",
-      "items": [
-        "20% - Todo el local – 20 vouchers",
-        "50% - Productos seleccionados – 20 vouchers"
-      ]
-    },
-    {
-      "local": "Akiabara",
-      "items": [
-        "20% - Todo el local - 40 vouchers",
-        "30% - Todo el local – 30 vouchers",
-        "35% - Todo el local – 20 vouchers",
-        "50% - Productos seleccionados – 10 vouchers"
-      ]
-    },
-    {
-      "local": "Hardfield",
-      "items": [
-        "20% - Todo el local - 15 vouchers",
-        "30% - Todo el local - 15 vouchers"
-      ]
-    },
-    {
-      "local": "Arama",
-      "items": [
-        "10% - Todo el local – 15 vouchers",
-        "40 pares de plumines"
-      ]
-    },
-    {
-      "local": "XL Extra Large",
-      "items": [
-        "10% - Productos seleccionados – 20 Vouchers",
-        "20% - Productos seleccionados – 20 vouchers"
-      ]
-    },
-    {
-      "local": "Sarkany",
-      "items": [
-        "25% - Todo el local – 10 vouchers"
-      ]
-    },
-    {
-      "local": "Kevingston",
-      "items": [
-        "50% - Productos seleccionados – 10 vouchers"
-      ]
-    },
-    {
-      "local": "Estancias",
-      "items": [
-        "20% - Productos seleccionados – 10 vouchers"
-      ]
-    },
-    {
-      "local": "Rie",
-      "items": [
-        "20% - Todo el local – 50 vouchers",
-        "25% - Todo el local – 50 vouchers",
-        "30% - Todo el local – 50 vouchers",
-        "35% - Todo el local – 50 vouchers",
-        "40% - Productos seleccionados – 50 vouchers",
-        "45% - Productos seleccionados – 50 vouchers",
-        "50% - Productos seleccionados – 50 vouchers"
-      ]
-    },
-    {
-      "local": "Selú",
-      "items": [
-        "10% - Todo el local - 50 vouchers"
-      ]
-    },
-    {
-      "local": "Equus",
-      "items": [
-        "10% - Todo el local – 50 vouchers"
-      ]
-    },
-    {
-      "local": "Top 3",
-      "items": [
-        "20% - Todo el local - 5 vouchers",
-        "30% - Todo el local - 5 vouchers"
-      ]
-    },
-    {
-      "local": "Trendy",
-      "items": [
-        "20% - Todo el local – 5 vouchers",
-        "30% - Todo el local – 5 vouchers",
-        "47 Street",
-        "20% - Todo el local – 100 vouchers"
-      ]
-    },
-    {
-      "local": "Grisino",
-      "items": [
-        "20% - Todo el local – 100 vouchers"
-      ]
-    },
-    {
-      "local": "Broer",
-      "items": [
-        "20% - Todo el local – 100 vouchers"
-      ]
-    },
-    {
-      "local": "La Tana",
-      "items": [
-        "20% - Todo el local – 75 vouchers",
-        "25% - Todo el local – 25 vouchers",
-        "30% - Todo el local – 10 vouchers",
-        "35% - Todo el local – 5 vouchers"
-      ]
-    },
-    {
-      "local": "Garzon Garcia – Airborn",
-      "items": [
-        "20% - Todo el local – 75 vouchers",
-        "25% - Todo el local – 5 vouchers",
-        "30% - Todo el local – 5 vouchers"
-      ]
-    },
-    {
-      "local": "Partemia",
-      "items": [
-        "25% - Todo el local – 100 vouchers",
-        "1 perfume",
-        "1 remera"
-      ]
-    },
-    {
-      "local": "Rimmel",
-      "items": [
-        "25% - Todo el local – 100 vouchers",
-        "1 perfume",
-        "1 remera"
-      ]
-    },
-    {
-      "local": "Subway",
-      "items": [
-        "10% - todo el local – 50 vouchers",
-        "10 Sandwich 15 cm pollo a elección",
-        "5 Wraps de pollo a elección",
-        "5 Ensaladas",
-        "10 Bebidas + cookie"
-      ]
-    },
-    {
-      "local": "Lacoste",
-      "items": [
-        "30% - Todo el local – 10 vouchers"
-      ]
-    },
-    {
-      "local": "Chama",
-      "items": [
-        "20% - Todo el local - 10 vouchers"
-      ]
-    },
-    {
-      "local": "Casa Calabria",
-      "items": [
-        "20% - Todo el local – 10 vouchers"
-      ]
-    },
-    {
-      "local": "Accento",
-      "items": [
-        "20% - Productos seleccionados – 20 vouchers"
-      ]
-    },
-    {
-      "local": "Riccollini",
-      "items": [
-        "25% - Productos seleccionados – Pastas clásicas – 75 vouchers",
-        "50% - Productos seleccionados – Pastas clásicas – 75 vouchers",
-        "30 lasagnas congeladas",
-        "20 pastas clásicas (sin bebidas)"
-      ]
-    },
-    {
-      "local": "Kosiuko – Herencia",
-      "items": [
-        "25% - Todo el local - 10 vouchers",
-        "20% - Todo el local - 10 vouchers"
-      ]
-    },
-    {
-      "local": "Label 99",
-      "items": [
-        "25% - Todo el local – 30 vouchers",
-        "20% - Todo el local – 30 vouchers"
-      ]
-    },
-    {
-      "local": "Pato Pampa",
-      "items": [
-        "20% - Todo el local - 15 vouchers",
-        "15% - Todo el local - 30 vouchers"
-      ]
-    },
-    {
-      "local": "Cher – Ginebra",
-      "items": [
-        "50% - Productos seleccionados – 50 vouchers",
-        "20% - Todo el local - 100 vouchers"
-      ]
-    },
-    {
-      "local": "Bensimon",
-      "items": [
-        "20% - Todo el local - 70 vouchers",
-        "25% - Todo el local – 30 vouchers"
-      ]
-    },
-    {
-      "local": "Estética profesional",
-      "items": [
-        "10% - Todo el local – 50 vouchers"
-      ]
-    },
-    {
-      "local": "Foodie",
-      "items": [
-        "15% - Todo el local - 50 vouchers",
-        "10 tequeños",
-        "10 alitas buffalo wings"
-      ]
-    },
-    {
-      "local": "Showsport",
-      "items": [
-        "35% - Productos seleccionados – Indumentaria, accesorios y calzado – 50 vouchers"
-      ]
-    },
-    {
-      "local": "Legacy",
-      "items": [
-        "20% - Todo el local - 20 vouchers",
-        "25% - Todo el local - 15 vouchers",
-        "30% - Todo el local - 10 vouchers",
-        "35% - Todo el local - 5 vouchers"
-      ]
-    },
-    {
-      "local": "Prototype",
-      "items": [
-        "25% - Todo el local – 40 vouchers"
-      ]
-    },
-    {
-      "local": "Marta Obregón",
-      "items": [
-        "20% - Todo el local - 80 vouchers",
-        "35% - Productos seleccionados – 30 vouchers",
-        "24 piezas de joyeria a partir del 8/12"
-      ]
-    },
-    {
-      "local": "McDonald's",
-      "items": [
-        "20% - Productos seleccionados – 50 vouchers",
-        "10 combos medianos"
-      ]
-    },
-    {
-      "local": "Montagne",
-      "items": [
-        "30% - Todo el local – 100 vouchers",
-        "2 remeras"
-      ]
-    },
-    {
-      "local": "Columbia",
-      "items": [
-        "20% - Todo el local – 100 vouchers",
-        "1 zapatillas",
-        "2 remeras"
-      ]
-    },
-    {
-      "local": "Al mundo",
-      "items": [
-        "5 Carry On"
-      ]
-    },
-    {
-      "local": "Cine de la costa",
-      "items": [
-        "100 entradas validas de lunes a jueves"
-      ]
-    },
-    {
-      "local": "Diverland",
-      "items": [
-        "100 pases a la pista de hielo Diverland (de lunes a jueves de 12 a 17 hs)"
-      ]
-    }
-  ],
-};
+export type LivePrize = { name: string; description: string | null; stock: number; merchant: string };
+
+/** Renglón de un premio en las bases: "Foodie – 15% off en todos los productos (100 vouchers)." */
+export function prizeLine(prize: LivePrize): string {
+  const voucher = /% off|gift card|voucher/i.test(prize.name);
+  const unit = voucher ? (prize.stock === 1 ? 'voucher' : 'vouchers') : (prize.stock === 1 ? 'unidad' : 'unidades');
+  const note = prize.description ? ` ${prize.description.trim().replace(/\.$/, '')}.` : '';
+  return `${prize.name} (${prize.stock} ${unit}).${note}`;
+}
+
+/** Orden de las bases: por local, primero los descuentos de menor a mayor y después los productos. */
+export function sortPrizes<T extends LivePrize>(prizes: T[]): T[] {
+  const pct = (name: string) => { const match = /(\d+)%/.exec(name); return match ? Number(match[1]) : null; };
+  return [...prizes].sort((a, b) => {
+    const pa = pct(a.name); const pb = pct(b.name);
+    return a.merchant.localeCompare(b.merchant, 'es')
+      || (pa === null ? 1 : 0) - (pb === null ? 1 : 0)
+      || (pa ?? 0) - (pb ?? 0)
+      || a.name.localeCompare(b.name, 'es');
+  });
+}
 
 const PRIZES: Partial<Record<ShoppingBrandId, string[]>> = {
   centenario: [
@@ -568,10 +237,9 @@ export function shoppingText(shopping: ShoppingBrandId, text: string): string {
   return (TEXT_CHANGES[shopping] ?? []).reduce((current, [from, to]) => current.replace(from, to), text);
 }
 
-/** Premios de las bases oficiales del shopping, en lista o agrupados por local; null si ese shopping todavía no entregó sus bases. */
-export function officialPrizes(shopping: ShoppingBrandId): { list: string[] } | { groups: PrizeGroup[] } | null {
-  const groups = PRIZE_GROUPS[shopping];
-  if (groups) return { groups };
+/** Premios de las bases oficiales: lista fija, o `live` si se leen del panel; null si ese shopping todavía no entregó sus bases. */
+export function officialPrizes(shopping: ShoppingBrandId): { list: string[] } | { live: true } | null {
+  if (LIVE_PRIZES.has(shopping)) return { live: true };
   const list = PRIZES[shopping];
   return list ? { list } : null;
 }

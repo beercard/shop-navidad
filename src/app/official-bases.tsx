@@ -16,7 +16,8 @@ export function hasOfficialBases(shopping: ShoppingBrandId) {
   return officialPrizes(shopping) !== null;
 }
 
-export function OfficialBases({ shopping, showTitle = true }: { shopping: ShoppingBrandId; showTitle?: boolean }) {
+/** `livePrizes`: renglones de premios leídos del panel (solo en la página de bases, que corre en el servidor). */
+export function OfficialBases({ shopping, showTitle = true, livePrizes }: { shopping: ShoppingBrandId; showTitle?: boolean; livePrizes?: string[] }) {
   const prizes = officialPrizes(shopping);
   const mall = getShoppingBrand(shopping).name;
   const note = prizesNote(shopping);
@@ -29,12 +30,10 @@ export function OfficialBases({ shopping, showTitle = true }: { shopping: Shoppi
         ) : (
           <div key={index}>
             <Paragraph text={block.p} mall={mall} note={note} shopping={shopping} />
-            {block.prizes && prizes && ('groups' in prizes ? (
-              <ul>{prizes.groups.map((group) => (
-                <li key={group.local}><strong>{group.local}</strong>
-                  <ul>{group.items.map((item) => <li key={item}>{item}</li>)}</ul>
-                </li>
-              ))}</ul>
+            {block.prizes && prizes && ('live' in prizes ? (
+              livePrizes
+                ? <ul>{livePrizes.map((item) => <li key={item}>{item}</li>)}</ul>
+                : <p>La lista de premios, con la cantidad de cada uno, está en las <a href={`/${shopping}/bases`} target="_blank" rel="noopener noreferrer">bases completas</a>.</p>
             ) : (
               <ul>{prizes.list.map((item) => <li key={item}>{item}</li>)}</ul>
             ))}

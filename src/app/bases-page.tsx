@@ -3,6 +3,7 @@
 // las suyas, muestra el texto genérico con la lista de locales adheridos cargados en el panel.
 import Image from 'next/image';
 import Link from 'next/link';
+import { officialPrizes, prizeLine, sortPrizes } from '@/lib/bases-oficiales';
 import { getShoppingBrand, type ShoppingBrandId } from '@/lib/brand';
 import { prisma } from '@/lib/db';
 import { OfficialBases, hasOfficialBases } from './official-bases';
@@ -26,10 +27,27 @@ async function adheredMerchants(shopping: ShoppingBrandId): Promise<string[]> {
   }
 }
 
+/** Premios activos de la campaña Toque Navideño del shopping, con el stock cargado en el panel. */
+async function livePrizeLines(shopping: ShoppingBrandId): Promise<string[] | undefined> {
+  if (!process.env.DATABASE_URL) return undefined;
+  try {
+    const rows = await prisma.prize.findMany({
+      where: { active: true, shopping: { slug: shopping }, campaign: { slug: { startsWith: 'toque-navideno' } } },
+      select: { name: true, description: true, totalStock: true, merchants: { select: { merchant: { select: { name: true } } } } },
+    });
+    if (!rows.length) return undefined;
+    return sortPrizes(rows.map((row) => ({ name: row.name, description: row.description, stock: row.totalStock, merchant: row.merchants[0]?.merchant.name ?? row.name }))).map(prizeLine);
+  } catch {
+    return undefined;
+  }
+}
+
 export async function BasesPage({ shopping }: { shopping: ShoppingBrandId }) {
   const brand = getShoppingBrand(shopping);
   const official = hasOfficialBases(shopping);
   const merchants = official ? [] : await adheredMerchants(shopping);
+  const prizesSource = officialPrizes(shopping);
+  const livePrizes = prizesSource && 'live' in prizesSource ? await livePrizeLines(shopping) : undefined;
   const mall = brand.name;
 
   return (
@@ -47,7 +65,7 @@ export async function BasesPage({ shopping }: { shopping: ShoppingBrandId }) {
 
       {official ? (
         <article className={styles.body}>
-          <section><OfficialBases shopping={shopping} /></section>
+          <section><OfficialBases shopping={shopping} livePrizes={livePrizes} /></section>
         </article>
       ) : (
       <article className={styles.body}>
