@@ -352,7 +352,8 @@ export default function ParticipateClient({ cardId, lockedShopping, channel }: {
             <p className={styles.wish}>{WISH_LABEL[wish]}</p>
           </div>
         )}
-        <p className={styles.lead}>{lead}</p>
+        {/* Lista para tocar, la esfera ya dice su deseo: no se repite la descripción de la campaña. */}
+        {!(view === 'ready' && wish && !replay) && <p className={styles.lead}>{lead}</p>}
       </section>
 
       <section className={styles.band} aria-live="polite" aria-busy={busy}>
@@ -441,7 +442,7 @@ export default function ParticipateClient({ cardId, lockedShopping, channel }: {
           shopping={shopping}
           campaignName={payload?.campaign?.name}
           rulesUrl={payload?.campaign?.rulesUrl}
-          submitLabel="Guardar y hacer mi toque"
+          submitLabel="Guardar"
           onDismiss={() => setShowRegistration(false)}
           onSuccess={(data) => {
             setRegistered(true);

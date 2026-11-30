@@ -1,10 +1,11 @@
 // Bases y condiciones del Toque Navideño, una página por shopping (/<shopping>/bases).
-// El texto es el mismo para los tres; cambian el nombre del shopping y la lista de locales adheridos,
-// que sale de los comercios activos cargados en el panel.
+// Centenario y UniPlaza muestran sus bases oficiales (src/lib/bases-oficiales.ts). Sarmiento, hasta que entregue
+// las suyas, muestra el texto genérico con la lista de locales adheridos cargados en el panel.
 import Image from 'next/image';
 import Link from 'next/link';
 import { getShoppingBrand, type ShoppingBrandId } from '@/lib/brand';
 import { prisma } from '@/lib/db';
+import { OfficialBases, hasOfficialBases } from './official-bases';
 import styles from './bases-page.module.css';
 
 const ORGANIZER = 'CESHMA S.A.';
@@ -27,7 +28,8 @@ async function adheredMerchants(shopping: ShoppingBrandId): Promise<string[]> {
 
 export async function BasesPage({ shopping }: { shopping: ShoppingBrandId }) {
   const brand = getShoppingBrand(shopping);
-  const merchants = await adheredMerchants(shopping);
+  const official = hasOfficialBases(shopping);
+  const merchants = official ? [] : await adheredMerchants(shopping);
   const mall = brand.name;
 
   return (
@@ -43,6 +45,11 @@ export async function BasesPage({ shopping }: { shopping: ShoppingBrandId }) {
         <p className={styles.lead}>Promoción “Llegó el Toque Navideño” en {mall}</p>
       </header>
 
+      {official ? (
+        <article className={styles.body}>
+          <section><OfficialBases shopping={shopping} /></section>
+        </article>
+      ) : (
       <article className={styles.body}>
         <section>
           <h2>1. Organizador</h2>
@@ -127,6 +134,7 @@ export async function BasesPage({ shopping }: { shopping: ShoppingBrandId }) {
           )}
         </section>
       </article>
+      )}
 
       <footer className={styles.footer}>
         <Link href={`/${shopping}`} className={styles.cta}>Volver al Toque Navideño</Link>

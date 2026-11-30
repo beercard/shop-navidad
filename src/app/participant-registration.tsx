@@ -3,12 +3,13 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import Image from 'next/image';
 import { getShoppingBrand, type ShoppingBrandId } from '@/lib/brand';
+import { OfficialBases, hasOfficialBases } from './official-bases';
 
 type ParticipantRegistrationProps = {
   shopping: ShoppingBrandId;
   campaignName?: string;
   rulesUrl?: string | null;
-  /** Texto del botón principal; por defecto "Guardar mis datos". */
+  /** Texto del botón principal; por defecto "Guardar". */
   submitLabel?: string;
   onSuccess: (data: { participantId: string; phone: string; firstName?: string }) => void;
   onDismiss?: () => void;
@@ -93,7 +94,7 @@ export function ParticipantRegistration({
   shopping,
   campaignName,
   rulesUrl,
-  submitLabel = 'Guardar mis datos',
+  submitLabel = 'Guardar',
   onSuccess,
   onDismiss,
 }: ParticipantRegistrationProps) {
@@ -255,7 +256,7 @@ export function ParticipantRegistration({
           <p id={id('subtitle')} className="registration-subtitle">
             {recover
               ? 'Ingresá el mismo DNI y el mismo celular con los que te registraste. Tus toques y tus premios vuelven a este celular.'
-              : 'Es una sola vez. Después hacés cada toque navideño sin volver a cargarlos.'}
+              : 'Es una sola vez.'}
           </p>
           <div className="mode-switch" role="group" aria-label="Tipo de ingreso">
             <button type="button" data-testid="registration-mode-new" aria-pressed={!recover} onClick={() => { setRecover(false); setErrors({}); setFormError(''); }}>Es mi primera vez</button>
@@ -360,7 +361,7 @@ export function ParticipantRegistration({
               />
             </div>
             {errors.phone && <p id={id('phone-error')} className="field-error">{errors.phone}</p>}
-            <p id={id('phone-help')} className="form-help">Con código de área, sin el 0 y sin el 15. Lo usamos para identificar tus toques y canjear premios.</p>
+            <p id={id('phone-help')} className="form-help">Con código de área, sin el 0 y sin el 15.</p>
           </div>
 
           {!recover && <div className="form-group">
@@ -395,10 +396,6 @@ export function ParticipantRegistration({
             {loading ? (recover ? 'Buscando…' : 'Guardando…') : recover ? 'Recuperar mis toques' : submitLabel}
           </button>
 
-          <p className="registration-smallprint">
-            Solo pueden participar mayores de 18 años, una vez por DNI. Para retirar un premio se presenta el DNI. Leé{' '}
-            <a href={rules.href} target="_blank" rel="noopener noreferrer" className="link-inline">{rules.label}</a>.
-          </p>
           {!recover && <p className="registration-smallprint">¿Cambiaste de celular o abriste con otro navegador? Tocá “Ya me registré”.</p>}
         </form>
 
@@ -408,6 +405,9 @@ export function ParticipantRegistration({
               {legal === 'terms' ? (
                 <>
                   <h3 id={id('legal-title')}>Bases y condiciones</h3>
+                  {hasOfficialBases(shopping) ? (
+                    <div className="legal-content legal-official"><OfficialBases shopping={shopping} /></div>
+                  ) : (
                   <div className="legal-content">
                     <p><strong>Organizador.</strong> Campaña oficial de {brand.name}{campaignName ? `: ${campaignName}` : ''}.</p>
                     <p><strong>Quiénes participan.</strong> Personas mayores de 18 años que registren su nombre, apellido, DNI y celular.</p>
@@ -418,6 +418,7 @@ export function ParticipantRegistration({
                       <a href={rules.href} target="_blank" rel="noopener noreferrer" className="link-inline">Ver las bases completas</a>
                     </p>
                   </div>
+                  )}
                 </>
               ) : (
                 <>
@@ -667,6 +668,7 @@ export function ParticipantRegistration({
         .legal-modal-card h3 { margin: 0; font: 700 20px/1.25 var(--brand-font-body, system-ui, sans-serif); }
         .legal-content { display: flex; flex-direction: column; gap: 10px; font-size: 15px; line-height: 1.55; color: var(--brand-text, #203a31); }
         .legal-content p { margin: 0; }
+        .legal-official :global(ul) { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
       `}</style>
     </div>
   );
