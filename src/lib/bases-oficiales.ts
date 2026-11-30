@@ -223,8 +223,11 @@ export function prizesNote(shopping: ShoppingBrandId): string {
   return note ? ` ${note}` : '';
 }
 
-// Diferencias del texto legal de Sarmiento respecto del de Centenario y UniPlaza.
+// Diferencias del texto legal de cada shopping respecto del texto común.
 const TEXT_CHANGES: Partial<Record<ShoppingBrandId, Array<[string, string]>>> = {
+  uniplaza: [
+    ['estarán a disposición de los interesados en los puntos de promoción en forma destacada y accesible.', 'estarán a disposición de los interesados en los puntos de promoción en forma destacada y accesible, y en la web https://uniplazashopping.com.ar/bases-y-condiciones-toque-navideno/'],
+  ],
   sarmiento: [
     ['(nombre y apellido, número de teléfono y dni)', '(nombre y apellido, DNI y número de teléfono)'],
     ['estarán a disposición de los interesados en los puntos de promoción en forma destacada y accesible.', 'estarán a disposición de los interesados en la web www.sarmientoshopping.com.ar'],
