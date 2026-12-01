@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { NextRequest, NextResponse } from 'next/server';
 import { authFailure, getAdminShopping } from '@/lib/admin';
 import { maskPhone } from '@/lib/phone';
@@ -45,6 +46,18 @@ export async function GET(request: NextRequest) {
     const totalCards = current ? await prisma.card.count({ where: { campaignId: current.id, shoppingId: scope.shopping.id, status: 'ACTIVE' } }) : 0;
     const settings = current?.settings && typeof current.settings === 'object' && !Array.isArray(current.settings) ? (current.settings as Record<string, unknown>) : {};
     const completionRewardEnabled = settings.completionRewardEnabled !== false;
+    // Resumen de toda la campaña (no solo de esta página).
+    const since = current ? (await prisma.campaign.findUnique({ where: { id: current.id }, select: { startsAt: true } }))?.startsAt ?? new Date(0) : new Date(0);
+    const won = Prisma.sql`pt."prizeId" IS NOT NULL AND pt.status IN ('WON', 'REDEEMED', 'EXPIRED')`;
+    const [summaryRow] = await prisma.$queryRaw<{ with_prize: number; all_spheres: number; repeated: number }[]>(Prisma.sql`
+      SELECT
+        (SELECT count(DISTINCT pt."participantId") FROM participations pt WHERE pt."shoppingId" = ${scope.shopping.id} AND pt."createdAt" >= ${since} AND ${won})::int AS with_prize,
+        (SELECT count(*) FROM (SELECT pt."participantId" FROM participations pt JOIN cards c ON c.id = pt."cardId" AND c.status = 'ACTIVE'
+            WHERE pt."shoppingId" = ${scope.shopping.id} AND pt."createdAt" >= ${since} AND pt.status <> 'VOID'
+            GROUP BY 1 HAVING count(DISTINCT pt."cardId") >= ${totalCards || 1000}) x)::int AS all_spheres,
+        (SELECT count(DISTINCT pid) FROM (SELECT pt."participantId" AS pid FROM participations pt JOIN prize_merchants pm ON pm."prizeId" = pt."prizeId"
+            WHERE pt."shoppingId" = ${scope.shopping.id} AND pt."createdAt" >= ${since} AND ${won}
+            GROUP BY pt."participantId", pm."merchantId" HAVING count(*) > 1) y)::int AS repeated`);
     const participants = rows.map(({ id, createdAt, collections, participations, events, phone, phoneNormalized, firstName, lastName, dniHash }) => {
       const cardIds = Array.from(new Set(collections.flatMap((col) => col.cards.map(({ card }) => card.publicId))));
       const prizesWon = participations.filter((p) => p.prize && (p.status === 'WON' || p.status === 'REDEEMED' || p.status === 'EXPIRED')).map((p) => p.prize!.name);
@@ -57,6 +70,7 @@ export async function GET(request: NextRequest) {
       const displayPhone = scope.admin.role === 'SUPERADMIN' ? (phoneNormalized ?? phone ?? null) : maskPhone(phone);
       return {
         id: `P-${id.slice(0, 8).toUpperCase()}`,
+        key: id,
         // Nombre de pila e inicial del apellido: alcanza para reconocer a la persona sin exponer el DNI.
         displayName: [firstName?.trim(), lastName?.trim() ? `${lastName.trim().charAt(0).toUpperCase()}.` : ''].filter(Boolean).join(' ') || null,
         registered: Boolean(dniHash),
@@ -87,6 +101,6 @@ export async function GET(request: NextRequest) {
         })),
       };
     });
-    return NextResponse.json({ participants, meta: { totalCards, completionRewardEnabled }, pagination: { page, limit, total, pages: Math.ceil(total / limit) } });
+    return NextResponse.json({ participants, meta: { totalCards, completionRewardEnabled, summary: { participants: total, withPrize: summaryRow?.with_prize ?? 0, allSpheres: summaryRow?.all_spheres ?? 0, repeatedMerchant: summaryRow?.repeated ?? 0 } }, pagination: { page, limit, total, pages: Math.ceil(total / limit) } });
   } catch (error) { return apiError(error); }
 }
