@@ -273,6 +273,7 @@ export async function playCard(input: {
                   { OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
                 ],
               },
+              include: { merchants: { select: { merchantId: true } } },
             });
             // Tope diario por premio (día de Argentina). Si el premio tiene `dailyLimit`, manda ese número.
             // Si no lo tiene y la campaña usa `settings.autoPaceStock`, el tope del día se calcula solo:
@@ -303,10 +304,23 @@ export async function playCard(input: {
             });
             // Primero, premios que esta persona todavía no ganó (tope por persona de cada premio).
             const eligible = underDailyLimit.filter((prize) => (winsByPrize.get(prize.id) ?? 0) < prize.maxPerPerson);
+            // Con `settings.onePrizePerMerchant`, además se evitan los locales de los que ya ganó algo, para repartir
+            // entre locales. Si no queda ninguno de un local nuevo, se vuelve a la lista anterior antes que dejarla sin premio.
+            const gameSettings = settingsRecord(campaign.settings);
+            let preferred = eligible;
+            if (gameSettings.onePrizePerMerchant === true && campaignWins.length && eligible.length) {
+              const wonPrizeIds = [...winsByPrize.keys()];
+              const wonMerchants = new Set((await tx.prizeMerchant.findMany({ where: { prizeId: { in: wonPrizeIds } }, select: { merchantId: true } })).map((row) => row.merchantId));
+              const newMerchants = eligible.filter((prize) => !prize.merchants.some(({ merchantId }) => wonMerchants.has(merchantId)));
+              if (newMerchants.length) preferred = newMerchants;
+            }
             // Con `settings.alwaysWin`, si ya ganó todos los disponibles se permite repetir antes que dejarla sin premio.
             // El stock y el tope diario se respetan siempre.
-            const allowRepeat = settingsRecord(campaign.settings).alwaysWin === true && eligible.length === 0;
-            const pool = allowRepeat ? [...underDailyLimit] : [...eligible];
+            const allowRepeat = gameSettings.alwaysWin === true && eligible.length === 0;
+            // Con `settings.weightByStock`, la chance de cada premio es proporcional a las unidades que le quedan
+            // (por su peso): los de más unidades salen más seguido y los de pocas, menos.
+            const weighOf = (prize: (typeof candidates)[number]) => (gameSettings.weightByStock === true ? Math.max(1, prize.remainingStock) * Math.max(1, prize.weight) : prize.weight);
+            const pool = (allowRepeat ? [...underDailyLimit] : [...preferred]).map((prize) => ({ ...prize, weight: weighOf(prize) }));
             const dayStart = startOfArgentinaDay(now);
             while (pool.length && !selected) {
               const weighted = chooseWeighted(pool);
