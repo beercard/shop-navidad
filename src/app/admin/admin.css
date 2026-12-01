@@ -383,3 +383,17 @@
 .admin-app .redemptions-filters { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); margin: 12px 0; }
 .admin-app .redemptions-group th { background: var(--a-bg, #f5f4ed); text-align: left; font-size: 15px; padding-top: 14px; }
 .admin-app .redemptions-group .badge { margin-left: 6px; vertical-align: middle; }
+
+/* Actividad de locales */
+.admin-app .activity-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 12px; }
+.admin-app .activity-chips .chip { border: 1px solid var(--a-line, #e2e4da); background: #fff; border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 14px; color: var(--a-ink, #173e34); cursor: pointer; }
+.admin-app .activity-chips .chip b { font-size: 16px; margin-right: 4px; }
+.admin-app .activity-chips .chip.active { outline: 2px solid var(--a-green, #245347); outline-offset: 1px; }
+.admin-app .activity-chips .chip.ok b { color: #1d6b3a; }
+.admin-app .activity-chips .chip.mid b { color: #8a5a00; }
+.admin-app .activity-chips .chip.bad b { color: #a3241c; }
+.admin-app .activity-status { display: inline-block; border-radius: 999px; padding: 3px 10px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.admin-app .activity-status.today { background: #e3f3e8; color: #1d6b3a; }
+.admin-app .activity-status.before { background: #fff3d6; color: #7a4f00; }
+.admin-app .activity-status.never { background: #fbe4e2; color: #a3241c; }
+.admin-app .notice.warn { background: #fff6e0; border: 1px solid #f0d58c; color: #6b4a00; border-radius: 10px; padding: 10px 14px; }

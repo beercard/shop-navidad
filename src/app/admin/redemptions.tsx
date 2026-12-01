@@ -90,3 +90,71 @@ export function RedemptionsList({ shopping }: { shopping: string }) {
     </table></div>}
   </section>;
 }
+
+type ActivityRow = {
+  id: string; name: string; accounts: number; status: "today" | "before" | "never"; lastSeen: string | null; daysOpened: number;
+  lookups: number; failedLookups: number; issued: number; pending: number; redeemed: number; lastRedeemedAt: string | null;
+};
+type ActivityTotals = { merchants: number; today: number; before: number; never: number; neverWithPending: number; pendingAtNever: number };
+const STATUS_LABEL: Record<ActivityRow["status"], string> = { today: "Abrió hoy", before: "Abrió antes", never: "Nunca abrió" };
+const STATUS_ORDER: Record<ActivityRow["status"], number> = { never: 0, before: 1, today: 2 };
+
+/** Qué locales abren el portal para canjear y cuáles no, con sus cupones pendientes. */
+export function MerchantActivity({ shopping }: { shopping: string }) {
+  const [data, setData] = useState<{ totals: ActivityTotals; merchants: ActivityRow[] } | null>(null);
+  const [error, setError] = useState("");
+  const [filter, setFilter] = useState<"" | ActivityRow["status"]>("");
+
+  const load = useCallback(async () => {
+    try { setData(await api(`/api/admin/merchant-activity?shoppingSlug=${encodeURIComponent(shopping)}`)); setError(""); }
+    catch (cause) { setError(errorText(cause, "No pudimos cargar la actividad de los locales.")); }
+  }, [shopping]);
+  useEffect(() => {
+    void load();
+    const tick = () => { if (document.visibilityState === "visible") void load(); };
+    const timer = window.setInterval(tick, 30_000);
+    document.addEventListener("visibilitychange", tick);
+    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", tick); };
+  }, [load]);
+
+  const rows = useMemo(() => (data?.merchants ?? [])
+    .filter((row) => !filter || row.status === filter)
+    .sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || b.pending - a.pending || a.name.localeCompare(b.name, "es")), [data, filter]);
+
+  const csv = () => {
+    const esc = (v: string | number) => `"${String(v).replaceAll('"', '""')}"`;
+    const lines = ["Local,Estado,Última vez,Días que abrió,Cupones consultados,Consultas rechazadas,Cupones pendientes,Canjeados,Cuentas",
+      ...(data?.merchants ?? []).map((r) => [r.name, STATUS_LABEL[r.status], r.lastSeen ? formatDateTime(r.lastSeen) : "Nunca", r.daysOpened, r.lookups, r.failedLookups, r.pending, r.redeemed, r.accounts].map(esc).join(","))];
+    const url = URL.createObjectURL(new Blob([`﻿${lines.join("\r\n")}`], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a"); link.href = url; link.download = `${shopping}-actividad-locales.csv`; link.click(); URL.revokeObjectURL(url);
+  };
+
+  const t = data?.totals;
+  return <section className="panel merchant-activity">
+    <div className="panel-head"><h2>Actividad de locales en el portal</h2><button className="secondary" onClick={csv} disabled={!data}>Descargar CSV</button></div>
+    {error && <div className="notice error" role="alert">{error}<button onClick={() => void load()}>Reintentar</button></div>}
+    {!data && !error && <div className="loading" role="status">Cargando…</div>}
+    {t && <>
+      <div className="activity-chips" role="group" aria-label="Filtrar por estado">
+        <button className={filter === "" ? "chip active" : "chip"} onClick={() => setFilter("")}><b>{t.merchants}</b> locales con premios</button>
+        <button className={filter === "today" ? "chip ok active" : "chip ok"} onClick={() => setFilter("today")}><b>{t.today}</b> abrieron hoy</button>
+        <button className={filter === "before" ? "chip mid active" : "chip mid"} onClick={() => setFilter("before")}><b>{t.before}</b> abrieron antes</button>
+        <button className={filter === "never" ? "chip bad active" : "chip bad"} onClick={() => setFilter("never")}><b>{t.never}</b> nunca abrieron</button>
+      </div>
+      {t.neverWithPending > 0 && <p className="notice warn">{t.neverWithPending} {t.neverWithPending === 1 ? "local que nunca abrió el portal tiene" : "locales que nunca abrieron el portal tienen"} {t.pendingAtNever} {t.pendingAtNever === 1 ? "cupón pendiente" : "cupones pendientes"}. Si entregan premios sin validarlos, no quedan registrados.</p>}
+      <div className="table-wrap stack-sm" role="region" aria-label="Actividad de locales" tabIndex={0}><table>
+        <thead><tr><th>Local</th><th>Estado</th><th>Última vez</th><th className="stats-num">Días que abrió</th><th className="stats-num">Cupones consultados</th><th className="stats-num">Pendientes</th><th className="stats-num">Canjeados</th></tr></thead>
+        <tbody>{rows.map((row) => <tr key={row.id}>
+          <th scope="row" data-label="Local">{row.name}{row.accounts === 0 && <small className="table-sub">Sin cuenta activa</small>}</th>
+          <td data-label="Estado"><span className={`activity-status ${row.status}`}>{STATUS_LABEL[row.status]}</span></td>
+          <td data-label="Última vez">{row.lastSeen ? formatDateTime(row.lastSeen) : "—"}</td>
+          <td data-label="Días que abrió" className="stats-num">{row.daysOpened || "—"}</td>
+          <td data-label="Cupones consultados" className="stats-num">{row.lookups}{row.failedLookups > 0 && <small className="table-sub">{row.failedLookups} rechazados</small>}</td>
+          <td data-label="Pendientes" className="stats-num">{row.pending > 0 ? <b>{row.pending}</b> : 0}</td>
+          <td data-label="Canjeados" className="stats-num">{row.redeemed}</td>
+        </tr>)}</tbody>
+      </table></div>
+      <p className="pending-note">«Abrió» cuenta cada vez que el local entra al portal o valida un cupón. Las aperturas se registran día por día desde el 1/12 a la noche; para antes se usa el último ingreso de sus cuentas y sus canjes. «Pendientes» son cupones de premios de ese local que todavía no se canjearon.</p>
+    </>}
+  </section>;
+}

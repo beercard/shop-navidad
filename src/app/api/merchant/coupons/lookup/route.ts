@@ -6,6 +6,7 @@ import { getMerchantScope } from '@/lib/merchant';
 import { apiError, serviceUnavailable } from '@/lib/http';
 import { checkRateLimit } from '@/lib/rate-limit';
 import { sha256 } from '@/lib/security';
+import { recordCouponLookup } from '@/lib/merchant-activity';
 
 const schema = z.object({ merchantSlug: z.string().trim().min(1).max(80).optional(), code: z.string().trim().min(8).max(40).transform((value) => value.replace(/\s+/g, '').toUpperCase()).pipe(z.string().regex(/^[A-Z0-9-]{8,40}$/)) });
 
@@ -22,9 +23,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: failure.error }, { status: failure.statusCode });
     }
     if (input.merchantSlug && input.merchantSlug !== scope.merchant.slug) return NextResponse.json({ error: 'Esta cuenta no está habilitada para ese comercio.', code: 'FORBIDDEN' }, { status: 403 });
+    // Cada consulta queda registrada para la estadística de actividad de locales del panel.
+    const respond = async (body: Record<string, unknown>, init?: ResponseInit) => {
+      await recordCouponLookup(scope.merchant, scope.admin.id, typeof body.code === 'string' ? body.code : 'VALID');
+      return NextResponse.json(body, init);
+    };
     const clientIp = getClientIp(request);
     const limit = await checkRateLimit(`merchant-lookup:${scope.merchant.id}:${sha256(clientIp)}`, 60, 15 * 60_000);
-    if (!limit.allowed) return NextResponse.json({ error: 'Hubo muchos intentos. Esperá unos minutos y probá de nuevo.', code: 'RATE_LIMITED' }, { status: 429 });
+    if (!limit.allowed) return respond({ error: 'Hubo muchos intentos. Esperá unos minutos y probá de nuevo.', code: 'RATE_LIMITED' }, { status: 429 });
     const { prisma } = await import('@/lib/db');
     const redeemCode = await prisma.redeemCode.findFirst({
       where: { codeHash: sha256(input.code), shoppingId: scope.merchant.shoppingId },
@@ -47,17 +53,17 @@ export async function POST(request: NextRequest) {
     if (!redeemCode) {
       // El código puede ser real pero de otro shopping de la campaña: se avisa sin revelar nada más que el nombre del shopping.
       const elsewhere = await prisma.redeemCode.findUnique({ where: { codeHash: sha256(input.code) }, select: { shopping: { select: { name: true } } } });
-      if (elsewhere) return NextResponse.json({ error: `Este cupón es de ${elsewhere.shopping.name}. No se puede canjear en este shopping.`, code: 'OTHER_SHOPPING', shoppingName: elsewhere.shopping.name }, { status: 404, headers: noStore });
-      return NextResponse.json({ error: 'Código inválido.', code: 'INVALID_CODE' }, { status: 404, headers: noStore });
+      if (elsewhere) return respond({ error: `Este cupón es de ${elsewhere.shopping.name}. No se puede canjear en este shopping.`, code: 'OTHER_SHOPPING', shoppingName: elsewhere.shopping.name }, { status: 404, headers: noStore });
+      return respond({ error: 'Código inválido.', code: 'INVALID_CODE' }, { status: 404, headers: noStore });
     }
     const prize = { name: redeemCode.prize.name };
     const isAuthorized = redeemCode.prize.merchants.some((m) => m.merchantId === scope.merchant.id);
     if (!isAuthorized) {
       const merchants = redeemCode.prize.merchants.filter((m) => m.merchant.active).map((m) => m.merchant.name).sort((a, b) => a.localeCompare(b, 'es')).slice(0, 6);
-      return NextResponse.json({ error: 'Premio no habilitado para este comercio.', code: 'MERCHANT_NOT_AUTHORIZED', prize, merchants }, { status: 403, headers: noStore });
+      return respond({ error: 'Premio no habilitado para este comercio.', code: 'MERCHANT_NOT_AUTHORIZED', prize, merchants }, { status: 403, headers: noStore });
     }
     if (redeemCode.status === 'REDEEMED') {
-      return NextResponse.json({
+      return respond({
         error: 'Cupón ya utilizado.',
         code: 'ALREADY_REDEEMED',
         redeemedAt: redeemCode.redeemedAt,
@@ -67,12 +73,12 @@ export async function POST(request: NextRequest) {
       }, { status: 409, headers: noStore });
     }
     const now = new Date();
-    if (redeemCode.status === 'REVOKED') return NextResponse.json({ error: 'Cupón anulado. Pedile al cliente que consulte con el shopping.', code: 'CODE_REVOKED', prize }, { status: 410, headers: noStore });
-    if (redeemCode.status !== 'ISSUED' || redeemCode.expiresAt <= now) return NextResponse.json({ error: 'Cupón vencido.', code: 'CODE_EXPIRED', expiresAt: redeemCode.expiresAt.toISOString(), prize }, { status: 410, headers: noStore });
-    if (!redeemCode.prize.active || redeemCode.campaign.status !== 'ACTIVE' || redeemCode.campaign.startsAt > now || redeemCode.campaign.endsAt <= now) return NextResponse.json({ error: 'La campaña o el premio ya no están vigentes.', code: 'OFFER_UNAVAILABLE', prize }, { status: 410, headers: noStore });
+    if (redeemCode.status === 'REVOKED') return respond({ error: 'Cupón anulado. Pedile al cliente que consulte con el shopping.', code: 'CODE_REVOKED', prize }, { status: 410, headers: noStore });
+    if (redeemCode.status !== 'ISSUED' || redeemCode.expiresAt <= now) return respond({ error: 'Cupón vencido.', code: 'CODE_EXPIRED', expiresAt: redeemCode.expiresAt.toISOString(), prize }, { status: 410, headers: noStore });
+    if (!redeemCode.prize.active || redeemCode.campaign.status !== 'ACTIVE' || redeemCode.campaign.startsAt > now || redeemCode.campaign.endsAt <= now) return respond({ error: 'La campaña o el premio ya no están vigentes.', code: 'OFFER_UNAVAILABLE', prize }, { status: 410, headers: noStore });
     const holder = redeemCode.participation.participant;
     const firstName = holder.firstName?.trim().split(/\s+/)[0] || null;
-    return NextResponse.json({
+    return respond({
       valid: true,
       prize: { name: redeemCode.prize.name, description: redeemCode.prize.description },
       campaign: redeemCode.campaign.name,
