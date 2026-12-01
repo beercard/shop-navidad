@@ -6,7 +6,7 @@ import { haptics } from "./haptics";
 import { QrScanner } from "./qr-scanner";
 import {
   ApiError, CODE_LENGTH, api, argentinaDate, canonicalCode, caretAfter, countBefore, dayKeyOf, dayLabel, formatTypedCode, hasConfusableChars,
-  isSessionLost, rejectionFor, timeOnly, typedLength, whenText,
+  isSessionLost, rejectionFor, timeOnly, typedComplete, typedLength, whenText,
   type HistoryResponse, type HistoryRow, type MerchantSession, type Preview, type Redeemed, type Rejection,
 } from "./portal";
 import styles from "./merchant.module.css";
@@ -231,7 +231,7 @@ export default function MerchantPage() {
     if (!canonical) {
       haptics.error();
       if (via === "scan") setFlow({ step: "rejected", code: "", rejection: { tone: "check", action: "Revisá el QR", title: "Ese QR no es un cupón", lines: ["Pedile al cliente que abra su cupón de premio y muestre el QR que aparece ahí.", "Si no se lee, escribí el código que figura debajo del QR."], fix: true } });
-      else setCodeError("Ese código no es válido. Tiene que tener 16 letras y números.");
+      else setCodeError("Ese código no es válido. Tiene que tener 16 letras y números (o 12 si es un cupón de Riccollini).");
       return;
     }
     lock.current = true;
@@ -252,7 +252,7 @@ export default function MerchantPage() {
     event.preventDefault();
     const missing = CODE_LENGTH - typedLength(code);
     if (missing === CODE_LENGTH) { setCodeError("Escribí el código que el cliente tiene debajo del QR."); codeInputRef.current?.focus(); return; }
-    if (missing > 0) { setCodeError(`${missing === 1 ? "Falta 1 carácter" : `Faltan ${missing} caracteres`}: el código tiene 16 letras y números.`); codeInputRef.current?.focus(); return; }
+    if (missing > 0 && !typedComplete(code)) { setCodeError(`${missing === 1 ? "Falta 1 carácter" : `Faltan ${missing} caracteres`}: el código tiene 16 letras y números.`); codeInputRef.current?.focus(); return; }
     void validate(code, "typed");
   }
 
@@ -374,11 +374,11 @@ export default function MerchantPage() {
             <p id="code-help" className={styles.codeHelp} data-error={Boolean(codeError)} role={codeError ? "alert" : undefined}>
               {codeError ? codeError
                 : hasConfusableChars(code) ? "Ojo: los códigos nunca llevan 0, 1, I ni O. Fijate bien en esa letra."
-                  : typed > 0 && typed < CODE_LENGTH ? `${typed} de ${CODE_LENGTH} caracteres`
-                    : typed === CODE_LENGTH ? "Código completo."
+                  : typedComplete(code) ? "Código completo."
+                    : typed > 0 && typed < CODE_LENGTH ? `${typed} de ${CODE_LENGTH} caracteres`
                       : "Son 16 letras y números. Los guiones se ponen solos."}
             </p>
-            <button className={cx(styles.button, typed === CODE_LENGTH ? styles.buttonPrimary : styles.buttonSecondary)} type="submit"><KeyboardIcon />Validar código</button>
+            <button className={cx(styles.button, typedComplete(code) ? styles.buttonPrimary : styles.buttonSecondary)} type="submit"><KeyboardIcon />Validar código</button>
           </form>
         </section>
 

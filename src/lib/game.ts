@@ -4,6 +4,7 @@ import { evaluateAndIssueCompletionReward, readCompletionRewardState } from '@/l
 import { prisma } from '@/lib/db';
 import { findOrCreateParticipant, readCollectionProgress } from '@/lib/participants';
 import { chooseWeighted, decryptCode, encryptCode, newRedeemCode, sha256 } from '@/lib/security';
+import { canonicalExternalCode, externalCodesOf, nextFreeExternalCode } from '@/lib/external-codes';
 
 export type GameErrorCode =
   | 'CAMPAIGN_NOT_FOUND'
@@ -258,6 +259,8 @@ export async function playCard(input: {
           }
 
           let selected: Prize | undefined;
+          // Código propio del local (premios con `details.externalCodes`): se elige con el premio bloqueado.
+          let externalCode: string | null = null;
           if (!alreadyWonInCampaign) {
             const candidates = await tx.prize.findMany({
               where: {
@@ -329,12 +332,20 @@ export async function playCard(input: {
                   continue;
                 }
               }
+              const ownCodes = externalCodesOf(weighted.details);
+              const freeCode = ownCodes.length ? await nextFreeExternalCode(tx, ownCodes) : null;
+              if (ownCodes.length && !freeCode) {
+                discard();
+                continue;
+              }
               const reserved = await tx.prize.updateMany({
                 where: { id: weighted.id, remainingStock: { gt: 0 } },
                 data: { remainingStock: { decrement: 1 } },
               });
-              if (reserved.count === 1) selected = weighted;
-              else discard();
+              if (reserved.count === 1) {
+                selected = weighted;
+                externalCode = freeCode;
+              } else discard();
             }
           } else {
             await tx.event.create({
@@ -364,7 +375,7 @@ export async function playCard(input: {
           let rawCode: string | undefined;
           let expiresAt: Date | undefined;
           if (selected) {
-            rawCode = newRedeemCode();
+            rawCode = externalCode ?? newRedeemCode();
             // Con `settings.couponsValidUntilCampaignEnd` el cupón vale hasta el cierre de la campaña; si no, 7 días.
             const couponWindowMs = settingsRecord(campaign.settings).couponsValidUntilCampaignEnd === true ? Infinity : 7 * 24 * 60 * 60_000;
             expiresAt = new Date(
@@ -376,7 +387,7 @@ export async function playCard(input: {
             );
             await tx.redeemCode.create({
               data: {
-                codeHash: sha256(rawCode),
+                codeHash: sha256(externalCode ? canonicalExternalCode(rawCode) : rawCode),
                 codeEncrypted: encryptCode(rawCode),
                 participationId: participation.id,
                 prizeId: selected.id,

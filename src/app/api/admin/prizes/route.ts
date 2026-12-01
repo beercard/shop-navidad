@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { getAdminShopping, logAudit } from '@/lib/admin';
 import { authFailure } from '@/lib/admin';
 import { prisma } from '@/lib/db';
+import { publicDetails } from '@/lib/external-codes';
 import { apiError, serviceUnavailable } from '@/lib/http';
 
 const prizeInput = z.object({
@@ -23,7 +24,7 @@ export async function GET(request: NextRequest) {
     const scope = await getAdminShopping(shoppingSlug, ['SUPERADMIN', 'SHOPPING_OPERATOR']);
     if ('error' in scope) { const failure = authFailure(scope.error); return NextResponse.json({ error: failure.error }, { status: failure.statusCode }); }
     const prizes = await prisma.prize.findMany({ where: { shoppingId: scope.shopping.id }, include: { campaign: { select: { name: true, status: true } }, merchants: { select: { merchantId: true, merchant: { select: { name: true, active: true } } } } }, orderBy: [{ campaign: { name: 'asc' } }, { name: 'asc' }] });
-    return NextResponse.json({ prizes });
+    return NextResponse.json({ prizes: prizes.map((prize) => ({ ...prize, ...publicDetails(prize.details) })) });
   } catch (error) { return apiError(error); }
 }
 

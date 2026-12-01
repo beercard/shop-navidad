@@ -34,6 +34,9 @@ export async function api<T>(url: string, init?: RequestInit): Promise<T> {
 
 /** Los cupones tienen 16 letras y números en 4 grupos: ABCD-EFGH-JKLM-NPQR. Nunca usan 0, 1, I ni O. */
 export const CODE_LENGTH = 16;
+/** Cupones propios de algunos locales (Riccollini): 12 caracteres hexadecimales en 3 grupos, como 0443-2D5A-474C. */
+export const SHORT_CODE_LENGTH = 12;
+const isShortLocalCode = (compact: string) => compact.length === SHORT_CODE_LENGTH && /^[0-9A-F]+$/.test(compact);
 const alnum = (value: string) => value.toUpperCase().replace(/[^A-Z0-9]/g, "");
 const group = (value: string) => value.match(/.{1,4}/g)?.join("-") ?? "";
 
@@ -42,7 +45,9 @@ export function formatTypedCode(value: string) {
   return group(alnum(value).slice(0, CODE_LENGTH));
 }
 export function typedLength(value: string) { return alnum(value).length; }
-export function hasConfusableChars(value: string) { return /[01IO]/.test(alnum(value)); }
+export function typedComplete(value: string) { const compact = alnum(value); return compact.length === CODE_LENGTH || isShortLocalCode(compact); }
+/** Los cupones del sistema nunca usan 0, 1, I ni O; los de Riccollini (solo 0-9 y A-F) sí pueden tener 0 y 1. */
+export function hasConfusableChars(value: string) { const compact = alnum(value); return /[IO]/.test(compact) || (/[01]/.test(compact) && /[G-Z]/.test(compact)); }
 
 /** Posición del cursor después de `count` letras o números, saltando los guiones automáticos. */
 export function caretAfter(formatted: string, count: number) {
@@ -69,7 +74,7 @@ export function canonicalCode(value: string): string | null {
     } catch { return null; }
   }
   const compact = alnum(candidate);
-  if (compact.length === CODE_LENGTH) return group(compact);
+  if (compact.length === CODE_LENGTH || isShortLocalCode(compact)) return group(compact);
   const loose = candidate.toUpperCase().replace(/[\s._]+/g, "").replace(/[‐-―]/g, "-");
   return /^[A-Z0-9-]{8,40}$/.test(loose) ? loose : null;
 }
