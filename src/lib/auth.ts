@@ -1,7 +1,7 @@
 import { Role } from '@prisma/client';
 import { SignJWT, jwtVerify } from 'jose';
 import { cookies } from 'next/headers';
-import { prisma } from '@/lib/db';
+import { isConnectionError, prisma } from '@/lib/db';
 
 const sessionCookie = 'navidad_admin_session';
 
@@ -55,7 +55,9 @@ export async function getAdmin() {
       },
     });
     return user && user.sessionVersion === payload.sv ? user : null;
-  } catch {
+  } catch (error) {
+    // Si la base no responde, no es una sesión vencida: se informa como servicio no disponible y nadie pierde la sesión.
+    if (isConnectionError(error)) throw error;
     return null;
   }
 }
