@@ -171,6 +171,7 @@ const PRIZES: Partial<Record<ShoppingBrandId, string[]>> = {
   "Portsaid – 20% off, en productos seleccionados (60 vouchers).",
   "Grimoldi – 20% off, en productos seleccionados (60 vouchers).",
   "Desiderata – 20% off, en productos seleccionados (60 vouchers).",
+  "Estancias – 20% off, en todos los productos (15 vouchers), disponible a partir del 3 de diciembre.",
   "Arama – 1 par de plumines (40 pares de productos)",
   "Los Cines de la Costa – entrada al cine (100 entradas 2x1)",
   "Subway – Sandwich de pollo a elección (10 productos)",
