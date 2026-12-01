@@ -293,7 +293,7 @@ function PrizesScreen({ prizes, loading, hasCampaign, onGo }: { prizes: Prize[];
               <StepIcon kind="gift" />
               <div>
                 <b>{formatPrizeName(prize.name).title}</b>
-                {prize.description && <p>{prize.description}</p>}
+                {prize.description && <p style={{ whiteSpace: 'pre-line' }}>{prize.description}</p>}
                 {where && <small>Se retira en {where}</small>}
               </div>
               <span className={styles.prizeState}>{out ? 'Agotado' : 'Disponible'}</span>

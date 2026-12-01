@@ -231,7 +231,7 @@ export default function MerchantPage() {
     if (!canonical) {
       haptics.error();
       if (via === "scan") setFlow({ step: "rejected", code: "", rejection: { tone: "check", action: "Revisá el QR", title: "Ese QR no es un cupón", lines: ["Pedile al cliente que abra su cupón de premio y muestre el QR que aparece ahí.", "Si no se lee, escribí el código que figura debajo del QR."], fix: true } });
-      else setCodeError("Ese código no es válido. Tiene que tener 16 letras y números (o 12 si es un cupón de Riccollini).");
+      else setCodeError("Ese código no es válido. Tiene que tener 16 letras y números (o el código del local: 12 en Riccollini, 8 en Fundalab).");
       return;
     }
     lock.current = true;
@@ -416,7 +416,7 @@ export default function MerchantPage() {
           </div>
         )}
         <div className={styles.detail}>
-          {flow.preview.prize.description && <p>{flow.preview.prize.description}</p>}
+          {flow.preview.prize.description && <p style={{ whiteSpace: "pre-line" }}>{flow.preview.prize.description}</p>}
           <p className={styles.detailMeta}>Cupón <span className={styles.mono}>{flow.preview.maskedCode}</span>. Vence {whenText(flow.preview.expiresAt)}.</p>
         </div>
         {confirmError && <Notice kind="error" title="Todavía no quedó registrada">{confirmError}</Notice>}

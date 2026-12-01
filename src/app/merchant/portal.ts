@@ -34,15 +34,20 @@ export async function api<T>(url: string, init?: RequestInit): Promise<T> {
 
 /** Los cupones tienen 16 letras y números en 4 grupos: ABCD-EFGH-JKLM-NPQR. Nunca usan 0, 1, I ni O. */
 export const CODE_LENGTH = 16;
-/** Cupones propios de algunos locales (Riccollini): 12 caracteres hexadecimales en 3 grupos, como 0443-2D5A-474C. */
+/**
+ * Cupones propios de algunos locales: Riccollini usa 12 caracteres hexadecimales (0443-2D5A-474C)
+ * y Fundalab 8 letras y números (6WZZ8KTA).
+ */
 export const SHORT_CODE_LENGTH = 12;
-const isShortLocalCode = (compact: string) => compact.length === SHORT_CODE_LENGTH && /^[0-9A-F]+$/.test(compact);
+const isShortLocalCode = (compact: string) => (compact.length === SHORT_CODE_LENGTH && /^[0-9A-F]+$/.test(compact)) || compact.length === 8;
 const alnum = (value: string) => value.toUpperCase().replace(/[^A-Z0-9]/g, "");
 const group = (value: string) => value.match(/.{1,4}/g)?.join("-") ?? "";
 
 /** Lo que se muestra mientras se escribe: mayúsculas, sin espacios ni símbolos, con los guiones puestos solos. */
 export function formatTypedCode(value: string) {
-  return group(alnum(value).slice(0, CODE_LENGTH));
+  const compact = alnum(value).slice(0, CODE_LENGTH);
+  // Los de 8 (Fundalab) se muestran sin guion, igual que en su sistema.
+  return compact.length === 8 && !value.includes("-") ? compact : group(compact);
 }
 export function typedLength(value: string) { return alnum(value).length; }
 export function typedComplete(value: string) { const compact = alnum(value); return compact.length === CODE_LENGTH || isShortLocalCode(compact); }
@@ -74,6 +79,7 @@ export function canonicalCode(value: string): string | null {
     } catch { return null; }
   }
   const compact = alnum(candidate);
+  if (compact.length === 8) return compact;
   if (compact.length === CODE_LENGTH || isShortLocalCode(compact)) return group(compact);
   const loose = candidate.toUpperCase().replace(/[\s._]+/g, "").replace(/[‐-―]/g, "-");
   return /^[A-Z0-9-]{8,40}$/.test(loose) ? loose : null;

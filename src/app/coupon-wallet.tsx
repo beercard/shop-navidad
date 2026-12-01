@@ -114,7 +114,7 @@ export function CouponWallet({ shopping, refreshKey }: { shopping: ShoppingBrand
                       <Image unoptimized src={coupon.qr} width={240} height={240} alt={`Código QR de canje para ${coupon.prize.name}`} />
                       <code aria-label={`Código de canje ${coupon.code}`}>{coupon.code}</code>
                       <button type="button" className="cw-copy" onClick={() => void copyCouponCode(coupon.id, coupon.code!)}>{copiedId === coupon.id ? '✓ Código copiado' : 'Copiar código'}</button>
-                      {coupon.prize.description && <small>{coupon.prize.description}</small>}
+                      {coupon.prize.description && <small style={{ whiteSpace: 'pre-line' }}>{coupon.prize.description}</small>}
                     </div>
                   )}
                 </>

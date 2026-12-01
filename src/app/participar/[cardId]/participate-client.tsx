@@ -366,7 +366,7 @@ export default function ParticipateClient({ cardId, lockedShopping, channel }: {
                 ? prizeWords.map((word, index) => <Fragment key={index}>{index > 0 && ' '}<span style={{ '--i': Math.min(index, 7) } as CSSProperties}>{word}</span></Fragment>)
                 : prizeName}
             </h2>
-            {result?.prize?.description && <p className={styles.prizeDesc}>{result.prize.description}</p>}
+            {result?.prize?.description && <p className={styles.prizeDesc} style={{ whiteSpace: 'pre-line' }}>{result.prize.description}</p>}
             {result?.redeemCode && (
               <div className={styles.voucher}>
                 <p className={styles.how}>Andá al local con tu DNI y mostrá este QR. Si no se puede escanear, dictá el código.</p>
