@@ -7,6 +7,7 @@ import { apiError, serviceUnavailable } from '@/lib/http';
 import { participantCookieName } from '@/lib/participants';
 import { checkRateLimit } from '@/lib/rate-limit';
 import { decryptCode, sha256 } from '@/lib/security';
+import { redeemHintOf } from '@/lib/external-codes';
 
 const query = z.object({ shoppingSlug: z.enum(['centenario', 'uniplaza', 'sarmiento']) });
 
@@ -35,7 +36,7 @@ export async function GET(request: NextRequest) {
       take: 30,
       select: {
         id: true, status: true, expiresAt: true, redeemedAt: true, codeEncrypted: true, createdAt: true,
-        prize: { select: { name: true, description: true, merchants: { where: { merchant: { active: true } }, select: { merchant: { select: { name: true } } } } } },
+        prize: { select: { name: true, description: true, details: true, merchants: { where: { merchant: { active: true } }, select: { merchant: { select: { name: true } } } } } },
         campaign: { select: { name: true } },
       },
     });
@@ -47,7 +48,7 @@ export async function GET(request: NextRequest) {
       return {
         id: row.id,
         state,
-        prize: { name: row.prize.name, description: row.prize.description },
+        prize: { name: row.prize.name, description: row.prize.description, redeemHint: redeemHintOf(row.prize.details) },
         campaign: row.campaign.name,
         merchants: row.prize.merchants.map(({ merchant }) => merchant.name),
         expiresAt: row.expiresAt.toISOString(),

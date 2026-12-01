@@ -8,6 +8,8 @@ import { apiError, serviceUnavailable } from '@/lib/http';
 
 const schema = z.object({ shoppingSlug: z.string(), name: z.string().trim().min(2).max(120).optional(), description: z.string().max(1000).nullable().optional(), imageUrl: z.string().url().max(500).nullable().optional(), weight: z.number().int().min(1).max(100000).optional(), startsAt: z.string().datetime().nullable().optional(), endsAt: z.string().datetime().nullable().optional(), active: z.boolean().optional(), dailyLimit: z.number().int().min(1).max(100_000).nullable().optional(), stockAdjustment: z.number().int().min(-1_000_000).max(1_000_000).optional(), stockReason: z.string().trim().min(2).max(200).optional(), merchantIds: z.array(z.string().min(1)).max(500).optional(),
   // Códigos de cupón propios del local. Lista = reemplazar (el stock pasa a ser los códigos sin entregar); null = quitar.
+  // Instrucción propia para canjear (reemplaza "Andá al local con tu DNI…"); null = volver al texto general.
+  redeemHint: z.string().trim().min(3).max(300).nullable().optional(),
   externalCodes: z.array(z.string().trim().regex(EXTERNAL_CODE_PATTERN)).min(1).max(5000).nullable().optional() });
 
 export async function PATCH(request: NextRequest, context: { params: Promise<{ prizeId: string }> }) {
@@ -38,8 +40,15 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ p
         if (changed.count !== 1) throw new Error('STOCK_UNDERFLOW');
         await tx.inventoryMovement.create({ data: { prizeId, actorId: scope.admin.id, campaignId: current.campaignId, shoppingId: current.shoppingId, delta: input.stockAdjustment, reason: input.stockReason! } });
       }
+      if (input.redeemHint !== undefined) {
+        const fresh = await tx.prize.findUniqueOrThrow({ where: { id: prizeId }, select: { details: true } });
+        const base = fresh.details && typeof fresh.details === 'object' && !Array.isArray(fresh.details) ? { ...(fresh.details as Record<string, unknown>) } : {};
+        if (input.redeemHint) base.redeemHint = input.redeemHint; else delete base.redeemHint;
+        await tx.prize.update({ where: { id: prizeId }, data: { details: base as Prisma.InputJsonValue } });
+      }
       if (input.externalCodes !== undefined) {
-        const base = current.details && typeof current.details === 'object' && !Array.isArray(current.details) ? { ...(current.details as Record<string, unknown>) } : {};
+        const latest = (await tx.prize.findUniqueOrThrow({ where: { id: prizeId }, select: { details: true } })).details;
+        const base = latest && typeof latest === 'object' && !Array.isArray(latest) ? { ...(latest as Record<string, unknown>) } : {};
         if (input.externalCodes) base.externalCodes = input.externalCodes; else delete base.externalCodes;
         await tx.prize.update({ where: { id: prizeId }, data: { details: base as Prisma.InputJsonValue } });
         if (input.externalCodes) {

@@ -44,3 +44,10 @@ export async function freeExternalCodesCount(db: Pick<Prisma.TransactionClient, 
   const hashes = codes.map((code) => sha256(canonicalExternalCode(code)));
   return codes.length - (await db.redeemCode.count({ where: { codeHash: { in: hashes } } }));
 }
+
+/** Instrucción propia del premio para canjearlo (reemplaza "Andá al local con tu DNI…"), en `details.redeemHint`. */
+export function redeemHintOf(details: unknown): string | null {
+  if (!details || typeof details !== 'object' || Array.isArray(details)) return null;
+  const hint = (details as Record<string, unknown>).redeemHint;
+  return typeof hint === 'string' && hint.trim() ? hint.trim() : null;
+}

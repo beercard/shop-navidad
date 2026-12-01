@@ -9,7 +9,7 @@ import './coupon-wallet.css';
 
 type CouponState = 'available' | 'redeemed' | 'expired' | 'void';
 type Coupon = {
-  id: string; state: CouponState; prize: { name: string; description: string | null }; campaign: string; merchants: string[];
+  id: string; state: CouponState; prize: { name: string; description: string | null; redeemHint?: string | null }; campaign: string; merchants: string[];
   expiresAt: string; redeemedAt: string | null; code?: string; qr?: string;
 };
 
@@ -110,7 +110,7 @@ export function CouponWallet({ shopping, refreshKey }: { shopping: ShoppingBrand
                   <button type="button" className="cw-show" aria-expanded={expanded} aria-controls={`cw-${coupon.id}`} onClick={() => setOpen(expanded ? null : coupon.id)}>{expanded ? 'Ocultar QR' : 'Mostrar QR'}</button>
                   {expanded && coupon.qr && coupon.code && (
                     <div id={`cw-${coupon.id}`} className="cw-voucher">
-                      <p>Andá al local con tu DNI y mostrá este QR. Si no se puede escanear, dictá el código.</p>
+                      <p>{coupon.prize.redeemHint ?? 'Andá al local con tu DNI y mostrá este QR. Si no se puede escanear, dictá el código.'}</p>
                       <Image unoptimized src={coupon.qr} width={240} height={240} alt={`Código QR de canje para ${coupon.prize.name}`} />
                       <code aria-label={`Código de canje ${coupon.code}`}>{coupon.code}</code>
                       <button type="button" className="cw-copy" onClick={() => void copyCouponCode(coupon.id, coupon.code!)}>{copiedId === coupon.id ? '✓ Código copiado' : 'Copiar código'}</button>

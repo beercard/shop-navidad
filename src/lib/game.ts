@@ -4,7 +4,7 @@ import { evaluateAndIssueCompletionReward, readCompletionRewardState } from '@/l
 import { prisma } from '@/lib/db';
 import { findOrCreateParticipant, readCollectionProgress } from '@/lib/participants';
 import { chooseWeighted, decryptCode, encryptCode, newRedeemCode, sha256 } from '@/lib/security';
-import { canonicalExternalCode, externalCodesOf, nextFreeExternalCode } from '@/lib/external-codes';
+import { canonicalExternalCode, externalCodesOf, nextFreeExternalCode, redeemHintOf } from '@/lib/external-codes';
 
 export type GameErrorCode =
   | 'CAMPAIGN_NOT_FOUND'
@@ -94,7 +94,7 @@ async function existingResult(
   return {
     status: existing.status === 'NO_PRIZE' ? ('no_prize' as const) : ('won' as const),
     prize: existing.prize
-      ? { id: existing.prize.id, name: existing.prize.name, description: existing.prize.description }
+      ? { id: existing.prize.id, name: existing.prize.name, description: existing.prize.description, redeemHint: redeemHintOf(existing.prize.details) }
       : undefined,
     redeemCode: canShowCode && existing.redeemCode ? decryptCode(existing.redeemCode.codeEncrypted) : undefined,
     expiresAt: canShowCode ? existing.redeemCode?.expiresAt : undefined,
@@ -489,7 +489,7 @@ export async function playCard(input: {
           return {
             status: selected ? ('won' as const) : ('no_prize' as const),
             prize: selected
-              ? { id: selected.id, name: selected.name, description: selected.description }
+              ? { id: selected.id, name: selected.name, description: selected.description, redeemHint: redeemHintOf(selected.details) }
               : undefined,
             redeemCode: rawCode,
             expiresAt,

@@ -31,7 +31,7 @@ type PublicPayload = {
 
 type PlayResult = {
   status: 'won' | 'no_prize';
-  prize?: { id?: string; name: string; description?: string | null };
+  prize?: { id?: string; name: string; description?: string | null; redeemHint?: string | null };
   redeemCode?: string;
   redeemQr?: string;
   expiresAt?: string;
@@ -302,7 +302,7 @@ export default function ParticipateClient({ cardId, lockedShopping, channel }: {
   const fresh = Boolean(result) && (phase === 'reveal' || phase === 'settled');
   const lead = replay
     ? won ? 'Cada esfera se juega una sola vez. Este es el premio que te tocó.' : 'Cada esfera se juega una sola vez, y en esta no hubo premio.'
-    : view === 'no_prize' && fresh && wish ? `Tu deseo de ${wish} ya está en el aire. Tu toque navideño quedó registrado.` : LEADS[view];
+    : view === 'no_prize' && fresh && wish ? `Tu deseo de ${wish} ya está en el aire. Tu toque navideño quedó registrado.` : view === 'won' && result?.prize?.redeemHint ? 'Guardá este código: lo vas a usar para canjear tu premio.' : LEADS[view];
   const touching = phase === 'touch' && view === 'ready';
   const revealing = phase === 'reveal' && result ? result.status : undefined;
   // Las partículas solo se montan si la persona no pidió reducir el movimiento.
@@ -369,7 +369,7 @@ export default function ParticipateClient({ cardId, lockedShopping, channel }: {
             {result?.prize?.description && <p className={styles.prizeDesc} style={{ whiteSpace: 'pre-line' }}>{result.prize.description}</p>}
             {result?.redeemCode && (
               <div className={styles.voucher}>
-                <p className={styles.how}>Andá al local con tu DNI y mostrá este QR. Si no se puede escanear, dictá el código.</p>
+                <p className={styles.how}>{result?.prize?.redeemHint ?? 'Andá al local con tu DNI y mostrá este QR. Si no se puede escanear, dictá el código.'}</p>
                 {result.redeemQr && <Image unoptimized src={result.redeemQr} width={240} height={240} alt={`Código QR de canje para ${prizeName || 'tu premio'}`} />}
                 <code className={styles.code} aria-label={`Código de canje ${result.redeemCode}`}>{result.redeemCode}</code>
                 <button type="button" className={styles.copy} onClick={copyCode}>{copied ? <CheckIcon /> : <CopyIcon />}{copied ? 'Código copiado' : 'Copiar código'}</button>
