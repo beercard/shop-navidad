@@ -378,3 +378,8 @@
   .admin-app .adm-cell-edit input { min-width: 200px; }
 }
 @media (prefers-reduced-motion: reduce) { .admin-app .adm-sidebar { transition: none !important; } }
+
+/* Premios canjeados */
+.admin-app .redemptions-filters { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); margin: 12px 0; }
+.admin-app .redemptions-group th { background: var(--a-bg, #f5f4ed); text-align: left; font-size: 15px; padding-top: 14px; }
+.admin-app .redemptions-group .badge { margin-left: 6px; vertical-align: middle; }
