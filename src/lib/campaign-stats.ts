@@ -117,6 +117,8 @@ export async function getCampaignStats(shopping: { id: string; slug: string; nam
   const campaignId = campaign.id;
   const shoppingId = shopping.id;
   const todayStart = argentinaDayStart(today);
+  // Solo cuenta lo ocurrido desde el inicio de la campaña: las pruebas previas al lanzamiento no suman.
+  const since = campaign.startsAt;
   const arDay = (column: Prisma.Sql) => Prisma.sql`to_char(${column} - interval '3 hours', 'YYYY-MM-DD')`;
   const awardedFilter = Prisma.sql`"prizeId" IS NOT NULL AND status NOT IN ('VOID', 'NO_PRIZE')`;
 
@@ -128,7 +130,7 @@ export async function getCampaignStats(shopping: { id: string; slug: string; nam
       SELECT metadata->>'v' AS v, min("participantId") AS pid
       FROM events
       WHERE "campaignId" = ${campaignId} AND "shoppingId" = ${shoppingId} AND "eventType" = ${POSTER_VIEW_EVENT}
-        AND "participantId" IS NOT NULL AND metadata->>'v' IS NOT NULL
+        AND "participantId" IS NOT NULL AND metadata->>'v' IS NOT NULL AND "createdAt" >= ${since}
       GROUP BY 1
     ), views AS (
       SELECT e."cardId" AS card_id, e."createdAt" AS created_at,
@@ -137,7 +139,7 @@ export async function getCampaignStats(shopping: { id: string; slug: string; nam
         ${arDay(Prisma.sql`e."createdAt"`)} AS day
       FROM events e
       LEFT JOIN links l ON e."participantId" IS NULL AND l.v = e.metadata->>'v'
-      WHERE e."campaignId" = ${campaignId} AND e."shoppingId" = ${shoppingId} AND e."eventType" = ${POSTER_VIEW_EVENT} AND e."cardId" IS NOT NULL
+      WHERE e."campaignId" = ${campaignId} AND e."shoppingId" = ${shoppingId} AND e."eventType" = ${POSTER_VIEW_EVENT} AND e."cardId" IS NOT NULL AND e."createdAt" >= ${since}
     ), daily_views AS (
       SELECT DISTINCT ON (card_id, visitor, day) card_id, visitor, day, channel
       FROM views ORDER BY card_id, visitor, day, created_at
@@ -161,9 +163,9 @@ export async function getCampaignStats(shopping: { id: string; slug: string; nam
       SELECT (SELECT count(*) FROM daily_views)::int AS views,
         (SELECT count(DISTINCT visitor) FROM views WHERE visitor LIKE 'anon:%')::int AS anonymous,
         (SELECT count(*) FROM participants p
-          WHERE p."campaignId" = ${campaignId} AND p."shoppingId" = ${shoppingId}
+          WHERE p."campaignId" = ${campaignId} AND p."shoppingId" = ${shoppingId} AND p."createdAt" >= ${since}
             AND (p."dniHash" IS NOT NULL
-              OR EXISTS (SELECT 1 FROM participations pt WHERE pt."participantId" = p.id AND pt."campaignId" = ${campaignId})
+              OR EXISTS (SELECT 1 FROM participations pt WHERE pt."participantId" = p.id AND pt."campaignId" = ${campaignId} AND pt."createdAt" >= ${since})
               OR p.id IN (SELECT visitor FROM views)))::int AS known,
         (SELECT min(created_at) FROM views) AS since`),
     prisma.$queryRaw<{ day: string; views: number }[]>(Prisma.sql`${viewsCte}
@@ -175,7 +177,7 @@ export async function getCampaignStats(shopping: { id: string; slug: string; nam
           (pt."prizeId" IS NOT NULL AND pt.status <> 'NO_PRIZE') AS awarded
         FROM participations pt
         LEFT JOIN views v ON v.card_id = pt."cardId" AND v.visitor = pt."participantId"
-        WHERE pt."campaignId" = ${campaignId} AND pt."shoppingId" = ${shoppingId} AND pt.status <> 'VOID'
+        WHERE pt."campaignId" = ${campaignId} AND pt."shoppingId" = ${shoppingId} AND pt.status <> 'VOID' AND pt."createdAt" >= ${since}
         ORDER BY pt.id, (v.created_at <= pt."createdAt" + interval '2 minutes') DESC NULLS LAST, v.created_at DESC NULLS LAST
       )
       SELECT card_id, channel, count(*)::int AS toques, (count(*) FILTER (WHERE awarded))::int AS prizes
@@ -183,34 +185,34 @@ export async function getCampaignStats(shopping: { id: string; slug: string; nam
     prisma.$queryRaw<{ prize_id: string; awarded: number; today: number }[]>(Prisma.sql`
       SELECT "prizeId" AS prize_id, count(*)::int AS awarded, (count(*) FILTER (WHERE "createdAt" >= ${todayStart}))::int AS today
       FROM participations
-      WHERE "campaignId" = ${campaignId} AND "shoppingId" = ${shoppingId} AND ${awardedFilter}
+      WHERE "campaignId" = ${campaignId} AND "shoppingId" = ${shoppingId} AND "createdAt" >= ${since} AND ${awardedFilter}
       GROUP BY 1`),
-    prisma.redeemCode.groupBy({ by: ['prizeId'], where: { campaignId, shoppingId, status: 'REDEEMED' }, _count: { _all: true } }),
+    prisma.redeemCode.groupBy({ by: ['prizeId'], where: { campaignId, shoppingId, status: 'REDEEMED', createdAt: { gte: since } }, _count: { _all: true } }),
     prisma.$queryRaw<{ day: string; toques: number; prizes: number }[]>(Prisma.sql`
       SELECT ${arDay(Prisma.sql`"createdAt"`)} AS day, count(*)::int AS toques, (count(*) FILTER (WHERE ${awardedFilter}))::int AS prizes
       FROM participations
-      WHERE "campaignId" = ${campaignId} AND "shoppingId" = ${shoppingId} AND status <> 'VOID'
+      WHERE "campaignId" = ${campaignId} AND "shoppingId" = ${shoppingId} AND "createdAt" >= ${since} AND status <> 'VOID'
       GROUP BY 1`),
     prisma.$queryRaw<{ day: string; participants: number }[]>(Prisma.sql`
       SELECT ${arDay(Prisma.sql`"createdAt"`)} AS day, count(*)::int AS participants
       FROM participants
-      WHERE "campaignId" = ${campaignId} AND "shoppingId" = ${shoppingId} AND "dniHash" IS NOT NULL
+      WHERE "campaignId" = ${campaignId} AND "shoppingId" = ${shoppingId} AND "dniHash" IS NOT NULL AND "createdAt" >= ${since}
       GROUP BY 1`),
     prisma.$queryRaw<{ day: string; redeemed: number }[]>(Prisma.sql`
       SELECT ${arDay(Prisma.sql`"redeemedAt"`)} AS day, count(*)::int AS redeemed
       FROM redeem_codes
-      WHERE "campaignId" = ${campaignId} AND "shoppingId" = ${shoppingId} AND status = 'REDEEMED' AND "redeemedAt" IS NOT NULL
+      WHERE "campaignId" = ${campaignId} AND "shoppingId" = ${shoppingId} AND status = 'REDEEMED' AND "createdAt" >= ${since} AND "redeemedAt" IS NOT NULL
       GROUP BY 1`),
     prisma.$queryRaw<{ posters: number; participants: number }[]>(Prisma.sql`
       SELECT posters, count(*)::int AS participants FROM (
         SELECT "participantId", count(DISTINCT "cardId")::int AS posters
         FROM participations
-        WHERE "campaignId" = ${campaignId} AND "shoppingId" = ${shoppingId} AND status <> 'VOID'
+        WHERE "campaignId" = ${campaignId} AND "shoppingId" = ${shoppingId} AND "createdAt" >= ${since} AND status <> 'VOID'
         GROUP BY 1
       ) per_person GROUP BY posters`),
-    prisma.participant.count({ where: { campaignId, shoppingId, dniHash: { not: null } } }),
-    prisma.participant.count({ where: { campaignId, shoppingId, dniHash: { not: null }, participations: { none: { status: { not: 'VOID' } } } } }),
-    prisma.redeemCode.groupBy({ by: ['redeemedMerchantId'], where: { campaignId, shoppingId, status: 'REDEEMED' }, _count: { _all: true } }),
+    prisma.participant.count({ where: { campaignId, shoppingId, dniHash: { not: null }, createdAt: { gte: since } } }),
+    prisma.participant.count({ where: { campaignId, shoppingId, dniHash: { not: null }, createdAt: { gte: since }, participations: { none: { status: { not: 'VOID' } } } } }),
+    prisma.redeemCode.groupBy({ by: ['redeemedMerchantId'], where: { campaignId, shoppingId, status: 'REDEEMED', createdAt: { gte: since } }, _count: { _all: true } }),
   ]);
 
   // Esferas
@@ -268,8 +270,7 @@ export async function getCampaignStats(shopping: { id: string; slug: string; nam
   const startDate = argentinaDate(campaign.startsAt);
   const endDate = argentinaDate(new Date(campaign.endsAt.getTime() - 1));
   const activityDays = [...playsByDay.map((row) => row.day), ...participantsByDay.map((row) => row.day), ...redeemedByDay.map((row) => row.day), ...viewsByDay.map((row) => row.day)].sort();
-  const firstPlayDay = playsByDay.map((row) => row.day).sort()[0];
-  const rateStart = firstPlayDay && firstPlayDay < startDate ? firstPlayDay : startDate;
+  const rateStart = startDate;
   const rateEnd = today > endDate ? endDate : today;
   const daysElapsed = Math.max(1, diffDays(rateStart, rateEnd) + 1);
   const projectionBase = today < startDate ? startDate : today;

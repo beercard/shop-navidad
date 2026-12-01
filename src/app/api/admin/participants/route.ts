@@ -40,9 +40,14 @@ export async function GET(request: NextRequest) {
         take: limit,
       }),
     ]);
+    // Campaña vigente: cuántas esferas hay para tocar y si la recompensa por recorrido está activa.
+    const current = await prisma.campaign.findFirst({ where: { shoppingId: scope.shopping.id, ...(campaignId ? { id: campaignId } : { status: 'ACTIVE' }) }, orderBy: { startsAt: 'desc' }, select: { id: true, settings: true } });
+    const totalCards = current ? await prisma.card.count({ where: { campaignId: current.id, shoppingId: scope.shopping.id, status: 'ACTIVE' } }) : 0;
+    const settings = current?.settings && typeof current.settings === 'object' && !Array.isArray(current.settings) ? (current.settings as Record<string, unknown>) : {};
+    const completionRewardEnabled = settings.completionRewardEnabled !== false;
     const participants = rows.map(({ id, createdAt, collections, participations, events, phone, phoneNormalized, firstName, lastName, dniHash }) => {
       const cardIds = Array.from(new Set(collections.flatMap((col) => col.cards.map(({ card }) => card.publicId))));
-      const winningPlay = participations.find((p) => p.status === 'WON' && p.prize);
+      const prizesWon = participations.filter((p) => p.prize && (p.status === 'WON' || p.status === 'REDEEMED' || p.status === 'EXPIRED')).map((p) => p.prize!.name);
       const rewardEvent = events.find((e) => e.eventType === 'ROUTE_COMPLETION_REWARD_ISSUED');
       const bonusEntry = events.some((e) => e.eventType === 'EXTRA_RAFFLE_ENTRY_ISSUED') ? 1 : 0;
       const exclusiveEligible = events.some((e) => e.eventType === 'EXCLUSIVE_DRAW_ELIGIBILITY_ISSUED');
@@ -71,7 +76,8 @@ export async function GET(request: NextRequest) {
               completedAt: rewardEvent.createdAt,
             }
           : { unlocked: false, mode: null, referenceId: null, completedAt: null },
-        instantPrizeWon: winningPlay?.prize?.name ?? null,
+        instantPrizeWon: prizesWon[0] ?? null,
+        prizesWon,
         participations: participations.map(({ status, createdAt: playedAt, prize, redeemCode }) => ({
           status,
           playedAt,
@@ -81,6 +87,6 @@ export async function GET(request: NextRequest) {
         })),
       };
     });
-    return NextResponse.json({ participants, pagination: { page, limit, total, pages: Math.ceil(total / limit) } });
+    return NextResponse.json({ participants, meta: { totalCards, completionRewardEnabled }, pagination: { page, limit, total, pages: Math.ceil(total / limit) } });
   } catch (error) { return apiError(error); }
 }
