@@ -4,7 +4,7 @@ import { evaluateAndIssueCompletionReward, readCompletionRewardState } from '@/l
 import { prisma } from '@/lib/db';
 import { findOrCreateParticipant, readCollectionProgress } from '@/lib/participants';
 import { chooseWeighted, decryptCode, encryptCode, newRedeemCode, sha256 } from '@/lib/security';
-import { canonicalExternalCode, externalCodesOf, nextFreeExternalCode, redeemHintOf } from '@/lib/external-codes';
+import { externalCodesOf, nextFreeExternalCode, redeemHintOf } from '@/lib/external-codes';
 
 export type GameErrorCode =
   | 'CAMPAIGN_NOT_FOUND'
@@ -260,7 +260,7 @@ export async function playCard(input: {
 
           let selected: Prize | undefined;
           // Código propio del local (premios con `details.externalCodes`): se elige con el premio bloqueado.
-          let externalCode: string | null = null;
+          let externalCode: { code: string; hash: string } | null = null;
           if (!alreadyWonInCampaign) {
             const candidates = await tx.prize.findMany({
               where: {
@@ -389,7 +389,7 @@ export async function playCard(input: {
           let rawCode: string | undefined;
           let expiresAt: Date | undefined;
           if (selected) {
-            rawCode = externalCode ?? newRedeemCode();
+            rawCode = externalCode?.code ?? newRedeemCode();
             // Con `settings.couponsValidUntilCampaignEnd` el cupón vale hasta el cierre de la campaña; si no, 7 días.
             const couponWindowMs = settingsRecord(campaign.settings).couponsValidUntilCampaignEnd === true ? Infinity : 7 * 24 * 60 * 60_000;
             expiresAt = new Date(
@@ -401,7 +401,7 @@ export async function playCard(input: {
             );
             await tx.redeemCode.create({
               data: {
-                codeHash: sha256(externalCode ? canonicalExternalCode(rawCode) : rawCode),
+                codeHash: externalCode ? externalCode.hash : sha256(rawCode),
                 codeEncrypted: encryptCode(rawCode),
                 participationId: participation.id,
                 prizeId: selected.id,

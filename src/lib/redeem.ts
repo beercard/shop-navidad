@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/db';
 import { isTransientTransactionError } from '@/lib/tx-retry';
-import { sha256 } from '@/lib/security';
+import { codeHashCandidates } from '@/lib/external-codes';
 import { logAudit } from '@/lib/admin';
 
 export class RedeemError extends Error {
@@ -26,7 +26,8 @@ export async function validateRedemption(input: {
   merchantId?: string;
 }) {
   const redeemCode = await prisma.redeemCode.findFirst({
-    where: { codeHash: sha256(input.code), shoppingId: input.shoppingId },
+    where: { codeHash: { in: codeHashCandidates(input.code) }, shoppingId: input.shoppingId },
+    orderBy: [{ status: 'asc' }, { createdAt: 'asc' }],
     include: {
       prize: {
         select: { id: true, name: true, description: true, active: true, merchants: { select: { merchantId: true } } },

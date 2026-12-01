@@ -7,6 +7,7 @@ import { apiError, serviceUnavailable } from '@/lib/http';
 import { checkRateLimit } from '@/lib/rate-limit';
 import { sha256 } from '@/lib/security';
 import { recordCouponLookup } from '@/lib/merchant-activity';
+import { codeHashCandidates } from '@/lib/external-codes';
 
 const schema = z.object({ merchantSlug: z.string().trim().min(1).max(80).optional(), code: z.string().trim().min(8).max(40).transform((value) => value.replace(/\s+/g, '').toUpperCase()).pipe(z.string().regex(/^[A-Z0-9-]{8,40}$/)) });
 
@@ -33,7 +34,9 @@ export async function POST(request: NextRequest) {
     if (!limit.allowed) return respond({ error: 'Hubo muchos intentos. Esperá unos minutos y probá de nuevo.', code: 'RATE_LIMITED' }, { status: 429 });
     const { prisma } = await import('@/lib/db');
     const redeemCode = await prisma.redeemCode.findFirst({
-      where: { codeHash: sha256(input.code), shoppingId: scope.merchant.shoppingId },
+      where: { codeHash: { in: codeHashCandidates(input.code) }, shoppingId: scope.merchant.shoppingId },
+      // Si el código tiene varios usos, primero el que todavía no se canjeó.
+      orderBy: [{ status: 'asc' }, { createdAt: 'asc' }],
       include: {
         prize: {
           select: {

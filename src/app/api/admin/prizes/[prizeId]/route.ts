@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { authFailure, getAdminShopping, logAudit } from '@/lib/admin';
 import { prisma } from '@/lib/db';
-import { EXTERNAL_CODE_PATTERN, canonicalExternalCode, freeExternalCodesCount, publicDetails } from '@/lib/external-codes';
+import { EXTERNAL_CODE_PATTERN, freeExternalCodesCount, publicDetails } from '@/lib/external-codes';
 import { apiError, serviceUnavailable } from '@/lib/http';
 
 const schema = z.object({ shoppingSlug: z.string(), name: z.string().trim().min(2).max(120).optional(), description: z.string().max(1000).nullable().optional(), imageUrl: z.string().url().max(500).nullable().optional(), weight: z.number().int().min(1).max(100000).optional(), startsAt: z.string().datetime().nullable().optional(), endsAt: z.string().datetime().nullable().optional(), active: z.boolean().optional(), dailyLimit: z.number().int().min(1).max(100_000).nullable().optional(), stockAdjustment: z.number().int().min(-1_000_000).max(1_000_000).optional(), stockReason: z.string().trim().min(2).max(200).optional(), merchantIds: z.array(z.string().min(1)).max(500).optional(),
@@ -22,7 +22,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ p
     const current = await prisma.prize.findFirst({ where: { id: prizeId, shoppingId: scope.shopping.id } });
     if (!current) return NextResponse.json({ error: 'No encontramos ese premio.' }, { status: 404 });
     if (input.externalCodes && input.stockAdjustment) return NextResponse.json({ error: 'Con códigos propios el stock se calcula solo: no mandes un ajuste de stock.' }, { status: 400 });
-    if (input.externalCodes && new Set(input.externalCodes.map(canonicalExternalCode)).size !== input.externalCodes.length) return NextResponse.json({ error: 'Hay códigos repetidos en la lista.' }, { status: 400 });
+    // Un código repetido en la lista = un uso más de ese código (el local lo emitió así).
     if (input.stockAdjustment && !input.stockReason) return NextResponse.json({ error: 'Agregá un motivo para el movimiento de stock.' }, { status: 400 });
     // Locales donde se retira: undefined = no tocar; lista (incluso vacía) = reemplazar.
     const merchantIds = input.merchantIds ? [...new Set(input.merchantIds)] : undefined;
