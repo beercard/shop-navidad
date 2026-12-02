@@ -135,6 +135,10 @@ export async function GET(request: NextRequest, context: { params: Promise<{ sho
       ? await readCollectionProgress(participant.id, campaign.id)
       : { count: 0, cardIds: [] };
 
+    // Esferas que el panel reinició porque salieron sin premio (por ejemplo, con el cupo diario lleno) y que esta
+    // persona todavía no volvió a tocar: la app le avisa que puede volver a tocarlas para ganar.
+    const replayCardIds = participant ? await pendingReplayCards(shopping.id, campaign.id, participant.id, collectionProgress.cardIds, campaign.cards.map((card) => card.publicId)) : [];
+
     const activeCardPublicIds = campaign.cards.map((c) => c.publicId);
     const completionReward = await readCompletionRewardState({
       campaignId: campaign.id,
@@ -185,6 +189,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ sho
         zones: zoneProgress(campaign.cards, collectionProgress.cardIds),
         clue: nextClue(campaign.clues, collectionProgress.cardIds),
         collectionProgress,
+        replayCardIds,
         completionReward,
         raffleEntriesCount: completionReward.totalRaffleEntriesCount,
         scanRaffleEntriesCount: completionReward.scanRaffleEntriesCount,
@@ -213,6 +218,22 @@ export async function GET(request: NextRequest, context: { params: Promise<{ sho
 
 export async function POST(request: NextRequest, context: { params: Promise<{ shoppingSlug: string }> }) {
   return GET(request, context);
+}
+
+async function pendingReplayCards(shoppingId: string, campaignId: string, participantId: string, collected: string[], active: string[]) {
+  const resets = await prisma.auditLog.findMany({ where: { shoppingId, campaignId, action: 'NO_PRIZE_PLAYS_RESET' }, select: { metadata: true } });
+  if (!resets.length) return [];
+  const done = new Set(collected);
+  const valid = new Set(active);
+  const cards = new Set<string>();
+  for (const { metadata } of resets) {
+    const plays = metadata && typeof metadata === 'object' && !Array.isArray(metadata) ? (metadata as { plays?: unknown }).plays : null;
+    if (!Array.isArray(plays)) continue;
+    for (const play of plays as { participantId?: unknown; card?: unknown }[]) {
+      if (play.participantId === participantId && typeof play.card === 'string' && valid.has(play.card) && !done.has(play.card)) cards.add(play.card);
+    }
+  }
+  return [...cards];
 }
 
 type ClueRow = { text: string; startsAt: Date; endsAt: Date; card: { publicId: string } | null };

@@ -20,6 +20,7 @@ type PublicCampaign = {
   cardCount?: number;
   clue?: { text: string; forNextCard?: boolean } | null;
   collectionProgress?: { count: number; cardIds: string[] };
+  replayCardIds?: string[];
   firstName?: string | null;
 };
 type View = 'inicio' | 'esferas' | 'premios' | 'mis-premios';
@@ -58,6 +59,9 @@ export function CampaignExperience({ initialShopping }: { initialShopping: Shopp
   const total = campaign?.cardCount || posterIds.length || 10;
   const collected = collectedIds.length;
   const prizes = campaign?.prizes ?? [];
+  const replayIds = campaign?.replayCardIds ?? [];
+  const replayCounts = replayIds.reduce((map, id) => map.set(wishForCard(shopping, id), (map.get(wishForCard(shopping, id)) ?? 0) + 1), new Map<string, number>());
+  const replayNames = [...replayCounts].map(([wish, count]) => (count > 1 ? `${wish} (${count})` : wish)).join(', ');
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -141,6 +145,17 @@ export function CampaignExperience({ initialShopping }: { initialShopping: Shopp
           <div className={styles.stateAlert} role="alert">
             <div><strong>No pudimos cargar la campaña</strong><span>{error}</span></div>
             <button type="button" onClick={retry}>Reintentar</button>
+          </div>
+        )}
+
+        {replayIds.length > 0 && (
+          <div className={styles.replayNotice} role="status">
+            <span className={styles.replayIcon} aria-hidden="true">🎁</span>
+            <div>
+              <strong>{campaign?.firstName ? `${campaign.firstName}, ¡volvé` : '¡Volvé'} a tocar {replayIds.length === 1 ? 'tu esfera' : `tus ${replayIds.length} esferas`} y ganá un premio!</strong>
+              <span>{replayIds.length === 1 ? 'Esta esfera no te dio premio y ya podés volver a tocarla' : 'Estas esferas no te dieron premio y ya podés volver a tocarlas'}: <b>{replayNames}</b>.</span>
+              {view !== 'esferas' && <button type="button" onClick={() => goTo('esferas')}>Ver las esferas →</button>}
+            </div>
           </div>
         )}
 
