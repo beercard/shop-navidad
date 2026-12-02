@@ -4,7 +4,7 @@ import { evaluateAndIssueCompletionReward, readCompletionRewardState } from '@/l
 import { prisma } from '@/lib/db';
 import { findOrCreateParticipant, readCollectionProgress } from '@/lib/participants';
 import { chooseWeighted, decryptCode, encryptCode, newRedeemCode, sha256 } from '@/lib/security';
-import { externalCodesOf, nextFreeExternalCode, redeemHintOf } from '@/lib/external-codes';
+import { externalCodesOf, externalRedeemOf, nextFreeExternalCode, redeemHintOf } from '@/lib/external-codes';
 
 export type GameErrorCode =
   | 'CAMPAIGN_NOT_FOUND'
@@ -86,9 +86,12 @@ async function existingResult(
   });
   const priorCampaignWin = campaignWins[0];
   const prizeCapReached = prizeCap !== null && campaignWins.length >= prizeCap;
+  // Los premios que se canjean en la plataforma del local quedan "canjeados" al entregarse, pero la persona
+  // necesita seguir viendo su código para usarlo allá.
+  const onPlatform = externalRedeemOf(existing.prize?.details);
   const canShowCode =
-    existing.status === 'WON' &&
-    existing.redeemCode?.status === 'ISSUED' &&
+    (existing.status === 'WON' || (onPlatform && existing.status === 'REDEEMED')) &&
+    (existing.redeemCode?.status === 'ISSUED' || (onPlatform && existing.redeemCode?.status === 'REDEEMED')) &&
     existing.redeemCode.expiresAt > new Date();
 
   return {
@@ -374,6 +377,8 @@ export async function playCard(input: {
             });
           }
 
+          // Premios que el local canjea en su propia plataforma: quedan canjeados al entregarse.
+          const redeemedOnPlatform = Boolean(selected && externalRedeemOf(selected.details));
           const participation = await tx.participation.create({
             data: {
               participantId: participant.id,
@@ -382,7 +387,7 @@ export async function playCard(input: {
               shoppingId: shopping.id,
               prizeId: selected?.id,
               idempotencyKey: input.idempotencyKey,
-              status: selected ? 'WON' : 'NO_PRIZE',
+              status: selected ? (redeemedOnPlatform ? 'REDEEMED' : 'WON') : 'NO_PRIZE',
             },
           });
 
@@ -408,6 +413,9 @@ export async function playCard(input: {
                 campaignId: campaign.id,
                 shoppingId: shopping.id,
                 expiresAt,
+                ...(redeemedOnPlatform
+                  ? { status: 'REDEEMED' as const, redeemedAt: now, redeemedMerchantId: (selected as typeof selected & { merchants?: { merchantId: string }[] }).merchants?.[0]?.merchantId ?? null }
+                  : {}),
               },
             });
             await tx.inventoryMovement.create({

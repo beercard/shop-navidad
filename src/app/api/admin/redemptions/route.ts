@@ -40,7 +40,8 @@ export async function GET(request: NextRequest) {
         prize: row.prize.name,
         merchantId: row.redeemedMerchant?.id ?? null,
         merchant: row.redeemedMerchant?.name ?? 'Validado desde el panel',
-        validatedBy: row.redeemedBy?.name ?? null,
+        // Sin persona que valide: se canjeó en la plataforma propia del local (Riccollini, Fundalab).
+        validatedBy: row.redeemedBy?.name ?? 'En la plataforma del local',
         coupon: `••••${decryptCode(row.codeEncrypted).replace(/-/g, '').slice(-4).toUpperCase()}`,
         participantId: `P-${person.id.slice(0, 8).toUpperCase()}`,
         person: [first, last ? (full ? last : `${last.charAt(0).toUpperCase()}.`) : ''].filter(Boolean).join(' ') || 'Sin nombre',

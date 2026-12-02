@@ -71,3 +71,12 @@ export function redeemHintOf(details: unknown): string | null {
   const hint = (details as Record<string, unknown>).redeemHint;
   return typeof hint === 'string' && hint.trim() ? hint.trim() : null;
 }
+
+/**
+ * Premio que se canjea en la plataforma propia del local (Riccollini, Fundalab): el cupón queda canjeado apenas se
+ * entrega, porque el local nunca lo valida en el portal. La persona igual sigue viendo su código para usarlo allá.
+ * Se marca con `details.externalRedeem = true`.
+ */
+export function externalRedeemOf(details: unknown): boolean {
+  return Boolean(details && typeof details === 'object' && !Array.isArray(details) && (details as Record<string, unknown>).externalRedeem === true);
+}

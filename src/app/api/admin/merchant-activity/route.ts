@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
     const since = campaign?.startsAt ?? new Date(Date.now() - 30 * 86_400_000);
     const todayStart = new Date(new Date(Date.now() - 3 * 3_600_000).toISOString().slice(0, 10) + 'T03:00:00.000Z');
 
-    const [merchants, opens, lookups, awarded, redeemed] = await Promise.all([
+    const [merchants, opens, lookups, awarded, redeemed, validated] = await Promise.all([
       prisma.merchant.findMany({
         where: { shoppingId, active: true, ...(campaign ? { prizes: { some: { prize: { campaignId: campaign.id, active: true } } } } : {}) },
         select: { id: true, name: true, users: { select: { user: { select: { active: true, lastLoginAt: true } } } } },
@@ -47,11 +47,14 @@ export async function GET(request: NextRequest) {
         WHERE rc."shoppingId" = ${shoppingId} AND rc."createdAt" >= ${since}
         GROUP BY 1`,
       prisma.redeemCode.groupBy({ by: ['redeemedMerchantId'], where: { shoppingId, status: 'REDEEMED', redeemedAt: { gte: since } }, _count: { _all: true }, _max: { redeemedAt: true } }),
+      // Para "abrió el portal" solo cuentan los canjes validados por una persona (no los que se canjean en la plataforma del local).
+      prisma.redeemCode.groupBy({ by: ['redeemedMerchantId'], where: { shoppingId, status: 'REDEEMED', redeemedAt: { gte: since }, redeemedById: { not: null } }, _max: { redeemedAt: true } }),
     ]);
     const openMap = new Map(opens.map((row) => [row.merchant_id, row]));
     const lookupMap = new Map(lookups.map((row) => [row.merchant_id, row]));
     const awardedMap = new Map(awarded.map((row) => [row.merchant_id, row]));
     const redeemedMap = new Map(redeemed.map((row) => [row.redeemedMerchantId, row]));
+    const validatedMap = new Map(validated.map((row) => [row.redeemedMerchantId, row._max.redeemedAt]));
     const max = (...dates: (Date | string | null | undefined)[]) => dates.filter(Boolean).map((d) => new Date(d!)).sort((a, b) => b.getTime() - a.getTime())[0] ?? null;
 
     const rows = merchants.map((merchant) => {
@@ -59,7 +62,7 @@ export async function GET(request: NextRequest) {
       const look = lookupMap.get(merchant.id);
       const red = redeemedMap.get(merchant.id);
       const lastLogin = max(...merchant.users.map(({ user }) => (user.lastLoginAt && user.lastLoginAt >= since ? user.lastLoginAt : null)));
-      const lastSeen = max(open?.last_at, look?.last_at, red?._max.redeemedAt, lastLogin);
+      const lastSeen = max(open?.last_at, look?.last_at, validatedMap.get(merchant.id), lastLogin);
       const activeToday = Boolean(open?.today) || Boolean(lastSeen && lastSeen >= todayStart);
       return {
         id: merchant.id,

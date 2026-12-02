@@ -7,7 +7,7 @@ import { apiError, serviceUnavailable } from '@/lib/http';
 import { participantCookieName } from '@/lib/participants';
 import { checkRateLimit } from '@/lib/rate-limit';
 import { decryptCode, sha256 } from '@/lib/security';
-import { redeemHintOf } from '@/lib/external-codes';
+import { externalRedeemOf, redeemHintOf } from '@/lib/external-codes';
 
 const query = z.object({ shoppingSlug: z.enum(['centenario', 'uniplaza', 'sarmiento']) });
 
@@ -43,7 +43,9 @@ export async function GET(request: NextRequest) {
 
     const now = new Date();
     const coupons = await Promise.all(rows.map(async (row) => {
-      const state: CouponState = row.status === 'REDEEMED' ? 'redeemed' : row.status === 'REVOKED' ? 'void' : row.status === 'EXPIRED' || row.expiresAt <= now ? 'expired' : 'available';
+      // Canjeado en la plataforma del local (Riccollini, Fundalab): se sigue mostrando como disponible, con su código.
+      const onPlatform = row.status === 'REDEEMED' && externalRedeemOf(row.prize.details) && row.expiresAt > now;
+      const state: CouponState = onPlatform ? 'available' : row.status === 'REDEEMED' ? 'redeemed' : row.status === 'REVOKED' ? 'void' : row.status === 'EXPIRED' || row.expiresAt <= now ? 'expired' : 'available';
       const code = state === 'available' ? decryptCode(row.codeEncrypted) : undefined;
       return {
         id: row.id,

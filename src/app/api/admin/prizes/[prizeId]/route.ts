@@ -10,6 +10,8 @@ const schema = z.object({ shoppingSlug: z.string(), name: z.string().trim().min(
   // Códigos de cupón propios del local. Lista = reemplazar (el stock pasa a ser los códigos sin entregar); null = quitar.
   // Instrucción propia para canjear (reemplaza "Andá al local con tu DNI…"); null = volver al texto general.
   redeemHint: z.string().trim().min(3).max(300).nullable().optional(),
+  // Se canjea en la plataforma propia del local: los cupones quedan canjeados al entregarse (y los ya entregados también).
+  externalRedeem: z.boolean().optional(),
   externalCodes: z.array(z.string().trim().regex(EXTERNAL_CODE_PATTERN)).min(1).max(5000).nullable().optional() });
 
 export async function PATCH(request: NextRequest, context: { params: Promise<{ prizeId: string }> }) {
@@ -46,6 +48,22 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ p
         if (input.redeemHint) base.redeemHint = input.redeemHint; else delete base.redeemHint;
         await tx.prize.update({ where: { id: prizeId }, data: { details: base as Prisma.InputJsonValue } });
       }
+      let markedRedeemed = 0;
+      if (input.externalRedeem !== undefined) {
+        const fresh = await tx.prize.findUniqueOrThrow({ where: { id: prizeId }, select: { details: true, merchants: { select: { merchantId: true }, take: 1 } } });
+        const base = fresh.details && typeof fresh.details === 'object' && !Array.isArray(fresh.details) ? { ...(fresh.details as Record<string, unknown>) } : {};
+        if (input.externalRedeem) base.externalRedeem = true; else delete base.externalRedeem;
+        await tx.prize.update({ where: { id: prizeId }, data: { details: base as Prisma.InputJsonValue } });
+        if (input.externalRedeem) {
+          // Los cupones ya entregados y vigentes pasan a canjeados, con la fecha en que se entregaron.
+          const pending = await tx.redeemCode.findMany({ where: { prizeId, status: 'ISSUED', expiresAt: { gt: new Date() } }, select: { id: true, createdAt: true, participationId: true } });
+          for (const code of pending) {
+            await tx.redeemCode.update({ where: { id: code.id }, data: { status: 'REDEEMED', redeemedAt: code.createdAt, redeemedMerchantId: fresh.merchants[0]?.merchantId ?? null } });
+          }
+          if (pending.length) await tx.participation.updateMany({ where: { id: { in: pending.map((code) => code.participationId) }, status: 'WON' }, data: { status: 'REDEEMED' } });
+          markedRedeemed = pending.length;
+        }
+      }
       if (input.externalCodes !== undefined) {
         const latest = (await tx.prize.findUniqueOrThrow({ where: { id: prizeId }, select: { details: true } })).details;
         const base = latest && typeof latest === 'object' && !Array.isArray(latest) ? { ...(latest as Record<string, unknown>) } : {};
@@ -68,9 +86,9 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ p
         // undefined = no tocar; null = quitar el tope diario.
         dailyLimit: input.dailyLimit,
       } });
-      await logAudit(tx, { actorId: scope.admin.id, shoppingId: scope.shopping.id, campaignId: current.campaignId, action: input.stockAdjustment ? 'PRIZE_UPDATED_STOCK' : 'PRIZE_UPDATED', entityType: 'Prize', entityId: prizeId, metadata: { fields: Object.keys(input).filter((field) => field !== 'shoppingSlug'), ...(input.externalCodes ? { externalCodesCount: input.externalCodes.length } : {}), stockAdjustment: input.stockAdjustment ?? 0, ...(merchantIds ? { merchantCount: merchantIds.length } : {}) } });
-      return updated;
+      await logAudit(tx, { actorId: scope.admin.id, shoppingId: scope.shopping.id, campaignId: current.campaignId, action: input.stockAdjustment ? 'PRIZE_UPDATED_STOCK' : 'PRIZE_UPDATED', entityType: 'Prize', entityId: prizeId, metadata: { fields: Object.keys(input).filter((field) => field !== 'shoppingSlug'), ...(input.externalCodes ? { externalCodesCount: input.externalCodes.length } : {}), ...(input.externalRedeem !== undefined ? { externalRedeem: input.externalRedeem, markedRedeemed } : {}), stockAdjustment: input.stockAdjustment ?? 0, ...(merchantIds ? { merchantCount: merchantIds.length } : {}) } });
+      return { ...updated, markedRedeemed };
     });
-    return NextResponse.json({ prize: { ...prize, ...publicDetails(prize.details) } });
+    return NextResponse.json({ prize: { ...prize, ...publicDetails(prize.details) }, markedRedeemed: prize.markedRedeemed });
   } catch (error) { if (error instanceof Error && error.message === 'STOCK_UNDERFLOW') return NextResponse.json({ error: 'El stock disponible no alcanza para ese ajuste.' }, { status: 409 }); return apiError(error); }
 }
