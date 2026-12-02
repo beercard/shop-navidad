@@ -305,8 +305,22 @@ export async function playCard(input: {
               const cap = dailyCapFor(prize);
               return cap === null || (awardedToday.get(prize.id) ?? 0) < cap;
             });
+            // Premios exclusivos (con `settings.exclusiveSpread`, los de 1 o 2 unidades: una camisa, unas zapatillas, un
+            // perfume): cada unidad se libera recién en su tramo de la campaña, para que no se entreguen los primeros días.
+            // Con 1 unidad se libera a mitad de campaña; con 2, al primer y al segundo tercio. Hasta entonces no participan
+            // del sorteo, y después compiten con su peso normal (con `weightByStock`, 1 contra miles: salen de a poco).
+            const spreadSettings = settingsRecord(campaign.settings);
+            const exclusiveMax = spreadSettings.exclusiveSpread === true ? Number(spreadSettings.exclusiveMaxStock ?? 2) : 0;
+            const released = (prize: (typeof candidates)[number]) => {
+              if (!exclusiveMax || prize.totalStock > exclusiveMax) return true;
+              const from = (prize.startsAt ?? campaign.startsAt).getTime();
+              const to = (prize.endsAt && prize.endsAt < campaign.endsAt ? prize.endsAt : campaign.endsAt).getTime();
+              const unit = prize.totalStock - prize.remainingStock + 1;
+              return now.getTime() >= from + ((to - from) * unit) / (prize.totalStock + 1);
+            };
+            const releasedPrizes = underDailyLimit.filter(released);
             // Primero, premios que esta persona todavía no ganó (tope por persona de cada premio).
-            const eligible = underDailyLimit.filter((prize) => (winsByPrize.get(prize.id) ?? 0) < prize.maxPerPerson);
+            const eligible = releasedPrizes.filter((prize) => (winsByPrize.get(prize.id) ?? 0) < prize.maxPerPerson);
             // Con `settings.onePrizePerMerchant`, además se evitan los locales de los que ya ganó algo, para repartir
             // entre locales. Si no queda ninguno de un local nuevo, se vuelve a la lista anterior antes que dejarla sin premio.
             const gameSettings = settingsRecord(campaign.settings);
@@ -323,7 +337,7 @@ export async function playCard(input: {
             // Con `settings.weightByStock`, la chance de cada premio es proporcional a las unidades que le quedan
             // (por su peso): los de más unidades salen más seguido y los de pocas, menos.
             const weighOf = (prize: (typeof candidates)[number]) => (gameSettings.weightByStock === true ? Math.max(1, prize.remainingStock) * Math.max(1, prize.weight) : prize.weight);
-            const pool = (allowRepeat ? [...underDailyLimit] : [...preferred]).map((prize) => ({ ...prize, weight: weighOf(prize) }));
+            const pool = (allowRepeat ? [...releasedPrizes] : [...preferred]).map((prize) => ({ ...prize, weight: weighOf(prize) }));
             const dayStart = startOfArgentinaDay(now);
             while (pool.length && !selected) {
               const weighted = chooseWeighted(pool);
