@@ -20,3 +20,4 @@ export const LogoutIcon = (props: SVGProps<SVGSVGElement>) => <svg {...base} {..
 export const SpinnerIcon = (props: SVGProps<SVGSVGElement>) => <svg {...base} {...props}><path d="M12 3a9 9 0 1 0 9 9" /></svg>;
 /** Estrella de la campaña: único guiño navideño del portal. */
 export const StarIcon = (props: SVGProps<SVGSVGElement>) => <svg {...base} fill="currentColor" stroke="none" {...props}><path d="M12 2.500c.6 4.700 2.300 6.400 7 7-4.700.6-6.400 2.300-7 7-.6-4.700-2.300-6.400-7-7 4.700-.6 6.400-2.300 7-7Z" /><path d="M18.500 15.500c.25 1.900.95 2.600 2.850 2.850-1.900.25-2.600.95-2.850 2.850-.25-1.900-.95-2.600-2.850-2.850 1.900-.25 2.600-.95 2.850-2.850Z" /></svg>;
+export const GiftIcon = (props: SVGProps<SVGSVGElement>) => <svg {...base} {...props}><rect x="3.5" y="8" width="17" height="4" rx="1" /><path d="M5 12v8h14v-8M12 8v12M12 8S10.5 4 8 4.500 7 8 12 8ZM12 8s1.500-4 4-3.500S17 8 12 8Z" /></svg>;

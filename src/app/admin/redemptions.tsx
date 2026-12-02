@@ -158,3 +158,43 @@ export function MerchantActivity({ shopping }: { shopping: string }) {
     </>}
   </section>;
 }
+
+type StockLoad = { id: string; at: string; merchant: string; prize: string; quantity: number; by: string; remainingNow: number | null; totalNow: number | null };
+
+/** Stock que los locales sumaron desde su portal: cada carga con local, premio, cantidad y cómo quedó el premio. */
+export function MerchantStockLoads({ shopping }: { shopping: string }) {
+  const [data, setData] = useState<{ loads: StockLoad[]; total: number } | null>(null);
+  const [error, setError] = useState("");
+  const load = useCallback(async () => {
+    try { setData(await api(`/api/admin/merchant-stock?shoppingSlug=${encodeURIComponent(shopping)}`)); setError(""); }
+    catch (cause) { setError(errorText(cause, "No pudimos cargar el stock sumado por los locales.")); }
+  }, [shopping]);
+  useEffect(() => {
+    void load();
+    const tick = () => { if (document.visibilityState === "visible") void load(); };
+    const timer = window.setInterval(tick, 30_000);
+    document.addEventListener("visibilitychange", tick);
+    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", tick); };
+  }, [load]);
+  return <section className="panel merchant-stock">
+    <div className="panel-head"><h2>Stock cargado por los locales</h2></div>
+    <p className="pending-note">Los locales pueden sumar unidades a sus premios desde su portal (pestaña Premios). Cada carga se suma al stock del premio y queda registrada acá.</p>
+    {error && <div className="notice error" role="alert">{error}<button onClick={() => void load()}>Reintentar</button></div>}
+    {!data && !error && <div className="loading" role="status">Cargando…</div>}
+    {data && !data.loads.length && <div className="empty">Ningún local sumó stock todavía.</div>}
+    {data && data.loads.length > 0 && <>
+      <p className="pending-note"><b>{data.loads.length}</b> {data.loads.length === 1 ? "carga" : "cargas"} · <b>{data.total}</b> unidades sumadas en total</p>
+      <div className="table-wrap stack-sm" role="region" aria-label="Stock cargado por los locales" tabIndex={0}><table>
+        <thead><tr><th>Fecha</th><th>Local</th><th>Premio</th><th className="stats-num">Unidades</th><th>Cargó</th><th className="stats-num">Stock actual</th></tr></thead>
+        <tbody>{data.loads.map((row) => <tr key={row.id}>
+          <td data-label="Fecha">{formatDateTime(row.at)}</td>
+          <td data-label="Local">{row.merchant}</td>
+          <td data-label="Premio">{row.prize}</td>
+          <td data-label="Unidades" className="stats-num"><b>+{row.quantity}</b></td>
+          <td data-label="Cargó">{row.by}</td>
+          <td data-label="Stock actual" className="stats-num">{row.remainingNow ?? "—"}{row.totalNow !== null && <small className="table-sub">de {row.totalNow}</small>}</td>
+        </tr>)}</tbody>
+      </table></div>
+    </>}
+  </section>;
+}
