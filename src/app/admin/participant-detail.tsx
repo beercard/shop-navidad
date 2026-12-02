@@ -57,7 +57,7 @@ export function ParticipantDetail({ shopping, participantKey, onClose }: { shopp
             {data.plays.map((play, index) => <li key={play.id}>
               <div className="pd-when"><span className="pd-n">{index + 1}</span>{formatDateTime(play.playedAt)}</div>
               <div className="pd-what">
-                <b>{play.sphere}</b><small>Esfera {play.cardId}</small>
+                <b>{play.sphere}</b><small>Código {play.cardId}</small>
                 {play.prize ? <p className="pd-prize">{play.prize}{play.merchants.length > 0 && <span className={play.merchants.some((m) => repeated.has(m)) ? "pd-merchant repeated" : "pd-merchant"}>{play.merchants.join(" / ")}</span>}</p> : <p className="pd-prize muted">Sin premio</p>}
                 {play.state === "redeemed" && <small>Canjeado en {play.redeemedAtMerchant ?? "el panel"}{play.redeemedAt ? ` el ${formatDateTime(play.redeemedAt)}` : ""}{play.redeemedBy ? ` · validó ${play.redeemedBy}` : ""}</small>}
                 {play.state === "pending" && play.expiresAt && <small>Vence el {formatDateTime(play.expiresAt)}</small>}

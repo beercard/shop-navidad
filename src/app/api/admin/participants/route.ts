@@ -4,6 +4,7 @@ import { authFailure, getAdminShopping } from '@/lib/admin';
 import { maskPhone } from '@/lib/phone';
 import { prisma } from '@/lib/db';
 import { apiError, serviceUnavailable } from '@/lib/http';
+import { sphereLabels } from '@/lib/sphere-labels';
 
 export async function GET(request: NextRequest) {
   if (!process.env.DATABASE_URL) return serviceUnavailable();
@@ -20,7 +21,7 @@ export async function GET(request: NextRequest) {
         include: {
           collections: {
             where: { campaignId },
-            include: { cards: { select: { card: { select: { publicId: true, location: true } } } } },
+            include: { cards: { select: { card: { select: { publicId: true, location: true, place: { select: { name: true } } } } } } },
           },
           participations: {
             where: { campaignId },
@@ -43,7 +44,9 @@ export async function GET(request: NextRequest) {
     ]);
     // Campaña vigente: cuántas esferas hay para tocar y si la recompensa por recorrido está activa.
     const current = await prisma.campaign.findFirst({ where: { shoppingId: scope.shopping.id, ...(campaignId ? { id: campaignId } : { status: 'ACTIVE' }) }, orderBy: { startsAt: 'desc' }, select: { id: true, settings: true } });
-    const totalCards = current ? await prisma.card.count({ where: { campaignId: current.id, shoppingId: scope.shopping.id, status: 'ACTIVE' } }) : 0;
+    const activeCards = current ? await prisma.card.findMany({ where: { campaignId: current.id, shoppingId: scope.shopping.id, status: 'ACTIVE' }, select: { publicId: true, location: true, place: { select: { name: true } } } }) : [];
+    const totalCards = activeCards.length;
+    const labels = sphereLabels(activeCards);
     const settings = current?.settings && typeof current.settings === 'object' && !Array.isArray(current.settings) ? (current.settings as Record<string, unknown>) : {};
     const completionRewardEnabled = settings.completionRewardEnabled !== false;
     // Resumen de toda la campaña (no solo de esta página).
@@ -60,6 +63,10 @@ export async function GET(request: NextRequest) {
             GROUP BY pt."participantId", pm."merchantId" HAVING count(*) > 1) y)::int AS repeated`);
     const participants = rows.map(({ id, createdAt, collections, participations, events, phone, phoneNormalized, firstName, lastName, dniHash }) => {
       const cardIds = Array.from(new Set(collections.flatMap((col) => col.cards.map(({ card }) => card.publicId))));
+      // Nombres de las esferas ("Amor 1", "Paz 2"…) en el orden del recorrido, en vez de sus códigos.
+      const order = [...labels.keys()];
+      const fallback = sphereLabels(collections.flatMap((col) => col.cards.map(({ card }) => card)));
+      const sortedLabels = [...cardIds].sort((a, b) => (order.indexOf(a) + 1 || 999) - (order.indexOf(b) + 1 || 999)).map((cardId) => labels.get(cardId) ?? fallback.get(cardId) ?? cardId);
       const prizesWon = participations.filter((p) => p.prize && (p.status === 'WON' || p.status === 'REDEEMED' || p.status === 'EXPIRED')).map((p) => p.prize!.name);
       const rewardEvent = events.find((e) => e.eventType === 'ROUTE_COMPLETION_REWARD_ISSUED');
       const bonusEntry = events.some((e) => e.eventType === 'EXTRA_RAFFLE_ENTRY_ISSUED') ? 1 : 0;
@@ -77,7 +84,7 @@ export async function GET(request: NextRequest) {
         phone: displayPhone,
         phoneMasked: maskPhone(phone),
         createdAt,
-        collectionProgress: { count: cardIds.length, cardIds },
+        collectionProgress: { count: cardIds.length, cardIds, cardLabels: sortedLabels },
         scanRaffleEntries: cardIds.length,
         bonusRaffleEntries: bonusEntry,
         raffleEntries: cardIds.length + bonusEntry,

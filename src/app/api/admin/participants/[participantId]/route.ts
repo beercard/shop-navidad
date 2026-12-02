@@ -3,6 +3,7 @@ import { authFailure, getAdminShopping } from '@/lib/admin';
 import { prisma } from '@/lib/db';
 import { apiError, serviceUnavailable } from '@/lib/http';
 import { maskPhone } from '@/lib/phone';
+import { sphereLabels } from '@/lib/sphere-labels';
 
 /** Detalle de un participante: cada esfera que tocó, el premio que le salió, de qué local es y si ya lo canjeó. */
 export async function GET(request: NextRequest, context: { params: Promise<{ participantId: string }> }) {
@@ -29,7 +30,9 @@ export async function GET(request: NextRequest, context: { params: Promise<{ par
       },
     });
     if (!person) return NextResponse.json({ error: 'No encontramos ese participante.' }, { status: 404 });
-    const totalCards = await prisma.card.count({ where: { shoppingId: scope.shopping.id, status: 'ACTIVE', campaign: { status: 'ACTIVE' } } });
+    const activeCards = await prisma.card.findMany({ where: { shoppingId: scope.shopping.id, status: 'ACTIVE', campaign: { status: 'ACTIVE' } }, select: { publicId: true, location: true, place: { select: { name: true } } } });
+    const totalCards = activeCards.length;
+    const labels = sphereLabels(activeCards);
     const full = scope.admin.role === 'SUPERADMIN';
     const last = person.lastName?.trim() ?? '';
     const now = new Date();
@@ -39,7 +42,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ par
       return {
         id: play.id,
         playedAt: play.createdAt,
-        sphere: play.card.place?.name || play.card.location || play.card.publicId,
+        sphere: labels.get(play.card.publicId) ?? sphereLabels([play.card]).get(play.card.publicId)!,
         cardId: play.card.publicId,
         prize: play.prize?.name ?? null,
         merchants: play.prize?.merchants.map(({ merchant }) => merchant.name) ?? [],
