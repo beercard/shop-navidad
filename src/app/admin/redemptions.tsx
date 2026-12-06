@@ -25,11 +25,11 @@ export function RedemptionsList({ shopping }: { shopping: string }) {
     } catch (cause) { setError(errorText(cause, "No pudimos cargar los canjes.")); }
   }, [shopping]);
 
-  // Se actualiza sola cada 30 segundos mientras el panel está a la vista.
+  // Se actualiza sola cada 2 minutos mientras el panel está a la vista.
   useEffect(() => {
     void load();
     const tick = () => { if (document.visibilityState === "visible") void load(); };
-    const timer = window.setInterval(tick, 30_000);
+    const timer = window.setInterval(tick, 120_000);
     document.addEventListener("visibilitychange", tick);
     return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", tick); };
   }, [load]);
@@ -112,7 +112,7 @@ export function MerchantActivity({ shopping }: { shopping: string }) {
   useEffect(() => {
     void load();
     const tick = () => { if (document.visibilityState === "visible") void load(); };
-    const timer = window.setInterval(tick, 30_000);
+    const timer = window.setInterval(tick, 120_000);
     document.addEventListener("visibilitychange", tick);
     return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", tick); };
   }, [load]);
@@ -172,7 +172,7 @@ export function MerchantStockLoads({ shopping }: { shopping: string }) {
   useEffect(() => {
     void load();
     const tick = () => { if (document.visibilityState === "visible") void load(); };
-    const timer = window.setInterval(tick, 30_000);
+    const timer = window.setInterval(tick, 120_000);
     document.addEventListener("visibilitychange", tick);
     return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", tick); };
   }, [load]);

@@ -99,11 +99,11 @@ export default function AdminRoute() {
 
   useEffect(() => { request<{ user: User | null }>("/api/auth/me?optional=1").then(({ user: current }) => { if (!current) { setUser(null); return; } if (current.role === "MERCHANT_VALIDATOR") { setMerchantSession(current.name); setUser(null); return; } setUser(current); const accessible = current.role === "SUPERADMIN" ? shops[0].slug : current.shoppingScopes?.[0]?.shopping.slug; if (accessible) setShopping(accessible); }).catch(() => setUser(null)).finally(() => setChecking(false)); }, []);
   useEffect(() => { if (user && (canManage || tab === "redeems")) void loadData(tab); }, [user, shopping, tab, loadData, canManage]);
-  // Resumen y participantes en tiempo real: se actualizan solos cada 30 segundos mientras el panel está a la vista.
+  // Resumen y participantes en tiempo real: se actualizan solos cada 2 minutos mientras el panel está a la vista.
   useEffect(() => {
     if (!user || !canManage || (tab !== "overview" && tab !== "participants")) return;
     const tick = () => { if (document.visibilityState === "visible") void loadData(tab, true); };
-    const timer = window.setInterval(tick, 30_000);
+    const timer = window.setInterval(tick, 120_000);
     document.addEventListener("visibilitychange", tick);
     return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", tick); };
   }, [user, canManage, tab, loadData]);

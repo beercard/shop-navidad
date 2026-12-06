@@ -97,10 +97,10 @@ export function StatsDashboard({ shopping, shoppingName }: { shopping: string; s
   }, [shopping, campaign, refresh]);
 
   const reload = () => setRefresh((value) => value + 1);
-  // Tiempo real: se actualiza sola cada 30 segundos mientras la pestaña está a la vista, y al volver a ella.
+  // Tiempo real: se actualiza sola cada 2 minutos mientras la pestaña está a la vista, y al volver a ella.
   useEffect(() => {
     const tick = () => { if (document.visibilityState === "visible") setRefresh((value) => value + 1); };
-    const timer = window.setInterval(tick, 30_000);
+    const timer = window.setInterval(tick, 120_000);
     document.addEventListener("visibilitychange", tick);
     return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", tick); };
   }, []);
