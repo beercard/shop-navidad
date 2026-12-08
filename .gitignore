@@ -15,3 +15,4 @@ playwright-report/
 # Credenciales y documentos internos: nunca al repositorio
 privado/
 .next-*/
+exportes/
