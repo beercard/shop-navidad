@@ -401,6 +401,10 @@
 /* Participantes: resumen y detalle por persona */
 .admin-app .pd-overview { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-bottom: 10px; }
 .admin-app .pd-overview > div, .participant-detail .pd-stats > div { background: #fff; border: 1px solid var(--a-line, #e2e4da); border-radius: 12px; padding: 12px 14px; display: grid; gap: 2px; }
+.admin-app .pd-export { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 10px; }
+.admin-app .pd-export > span { font-weight: 600; }
+.admin-app .pd-export > a { text-decoration: none; }
+.admin-app .pd-export > small { flex-basis: 100%; color: var(--a-muted, #6b6f63); }
 .admin-app .pd-overview b, .participant-detail .pd-stats b { font-size: 22px; }
 .admin-app .pd-overview span, .participant-detail .pd-stats span { font-size: 13px; color: var(--a-muted, #536158); }
 .admin-app .pd-overview .warn b { color: #8a5a00; }

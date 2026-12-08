@@ -3,6 +3,7 @@
  * internos y no se modifican; esto solo cambia lo que ve la persona que administra.
  */
 const actions: Record<string, string> = {
+  PARTICIPANTS_EXPORTED: 'Descarga de participantes',
   ACCOUNT_PASSWORD_CHANGED: 'Cambio de contraseña',
   ADMIN_USER_ACTIVATED: 'Usuario activado',
   ADMIN_USER_CREATED: 'Usuario creado',
