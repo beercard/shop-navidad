@@ -21,6 +21,7 @@ type PublicCampaign = {
   clue?: { text: string; forNextCard?: boolean } | null;
   collectionProgress?: { count: number; cardIds: string[] };
   replayCardIds?: string[];
+  pendingPrizes?: { count: number; expiresAt: string | null } | null;
   firstName?: string | null;
 };
 type View = 'inicio' | 'esferas' | 'premios' | 'mis-premios';
@@ -61,6 +62,10 @@ export function CampaignExperience({ initialShopping }: { initialShopping: Shopp
   const prizes = campaign?.prizes ?? [];
   const replayIds = campaign?.replayCardIds ?? [];
   const replayCounts = replayIds.reduce((map, id) => map.set(wishForCard(shopping, id), (map.get(wishForCard(shopping, id)) ?? 0) + 1), new Map<string, number>());
+  const pending = campaign?.pendingPrizes ?? null;
+  const [pendingHidden, setPendingHidden] = useState(false);
+  useEffect(() => { try { setPendingHidden(sessionStorage.getItem('toque:pendingPrizesHidden') === '1'); } catch { /* sin almacenamiento: se muestra */ } }, []);
+  const hidePending = () => { setPendingHidden(true); try { sessionStorage.setItem('toque:pendingPrizesHidden', '1'); } catch { /* sin almacenamiento */ } };
   const replayNames = [...replayCounts].map(([wish, count]) => (count > 1 ? `${wish} (${count})` : wish)).join(', ');
 
   useEffect(() => {
@@ -158,6 +163,22 @@ export function CampaignExperience({ initialShopping }: { initialShopping: Shopp
             </div>
           </div>
         )}
+
+        {pending && pending.count > 0 && !pendingHidden && view !== 'mis-premios' && (() => {
+          const days = pending.expiresAt ? daysLeft(pending.expiresAt) : null;
+          const lastDay = pending.expiresAt ? lastValidDay(pending.expiresAt) : null;
+          return (
+            <div className={styles.pendingNotice} role="status">
+              <span className={styles.pendingIcon} aria-hidden="true">🎟️</span>
+              <div>
+                <strong>{campaign?.firstName ? `${campaign.firstName}, tenés` : 'Tenés'} {pending.count === 1 ? '1 premio sin usar' : `${pending.count} premios sin usar`}</strong>
+                <span>{lastDay ? <>{pending.count === 1 ? 'Vence' : 'Vencen'} el <b>{lastDay}</b>{days !== null ? <> · {days <= 0 ? <b>¡último día!</b> : days === 1 ? <>queda <b>1 día</b></> : <>quedan <b>{days} días</b></>}</> : null}. </> : null}Mostrá el código en cada local antes de pagar.</span>
+                <button type="button" onClick={() => goTo('mis-premios')}>Ver mis premios →</button>
+              </div>
+              <button type="button" className={styles.pendingClose} onClick={hidePending} aria-label="Ocultar aviso">×</button>
+            </div>
+          );
+        })()}
 
         <div className={styles.screen}>
           {view === 'inicio' && (
@@ -438,4 +459,17 @@ function Icon({ name }: { name: View }) {
       {paths[name]}
     </svg>
   );
+}
+
+/** Último día en que se puede usar un cupón que vence en `iso` (vence a las 00:00 del día siguiente, hora argentina). */
+function lastValidDay(iso: string) {
+  return new Date(new Date(iso).getTime() - 1).toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: 'numeric', month: 'numeric' });
+}
+
+/** Días que faltan (contando hoy como 0) hasta el último día válido, en hora argentina. */
+function daysLeft(iso: string) {
+  const ar = (date: Date) => date.toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' });
+  const last = Date.parse(ar(new Date(new Date(iso).getTime() - 1)));
+  const today = Date.parse(ar(new Date()));
+  return Math.round((last - today) / 86_400_000);
 }

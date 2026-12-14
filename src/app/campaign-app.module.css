@@ -3885,3 +3885,11 @@
 .replayNotice button{margin-top:10px;min-height:44px;padding:0 16px;border:0;border-radius:999px;background:#fff;color:#8e0b16;font-weight:700;font-size:14px;cursor:pointer}
 .replayNotice button:focus-visible{outline:3px solid #ecd3a2;outline-offset:2px}
 .replayIcon{font-size:26px;line-height:1}
+.pendingNotice{position:relative;margin:12px 16px 0;padding:14px 44px 14px 16px;display:flex;gap:12px;align-items:flex-start;border-radius:16px;background:linear-gradient(135deg,#0f5132,#0a3622);color:#fff;box-shadow:0 8px 24px rgba(10,54,34,.25);font-size:14px;line-height:1.45}
+.pendingNotice strong{display:block;font-size:16px;margin-bottom:4px}
+.pendingNotice span{display:block}
+.pendingNotice b{color:#ecd3a2}
+.pendingNotice button:not(.pendingClose){margin-top:10px;min-height:44px;padding:0 16px;border:0;border-radius:999px;background:#fff;color:#0a3622;font-weight:700;font-size:14px;cursor:pointer}
+.pendingNotice button:focus-visible{outline:3px solid #ecd3a2;outline-offset:2px}
+.pendingIcon{font-size:26px;line-height:1}
+.pendingClose{position:absolute;top:6px;right:6px;width:44px;height:44px;border:0;background:transparent;color:#fff;font-size:24px;line-height:1;cursor:pointer;opacity:.8}

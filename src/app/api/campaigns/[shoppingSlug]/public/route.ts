@@ -139,6 +139,12 @@ export async function GET(request: NextRequest, context: { params: Promise<{ sho
     // persona todavía no volvió a tocar: la app le avisa que puede volver a tocarlas para ganar.
     const replayCardIds = participant ? await pendingReplayCards(shopping.id, campaign.id, participant.id, collectionProgress.cardIds, campaign.cards.map((card) => card.publicId)) : [];
 
+    // Premios ganados que la persona todavía no canjeó y siguen vigentes: la app le recuerda que vaya a usarlos.
+    const unused = participant
+      ? await prisma.redeemCode.aggregate({ where: { campaignId: campaign.id, status: 'ISSUED', expiresAt: { gt: now }, participation: { participantId: participant.id, status: 'WON' } }, _count: { _all: true }, _min: { expiresAt: true } })
+      : null;
+    const pendingPrizes = unused && unused._count._all > 0 ? { count: unused._count._all, expiresAt: unused._min.expiresAt?.toISOString() ?? null } : null;
+
     const activeCardPublicIds = campaign.cards.map((c) => c.publicId);
     const completionReward = await readCompletionRewardState({
       campaignId: campaign.id,
@@ -190,6 +196,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ sho
         clue: nextClue(campaign.clues, collectionProgress.cardIds),
         collectionProgress,
         replayCardIds,
+        pendingPrizes,
         completionReward,
         raffleEntriesCount: completionReward.totalRaffleEntriesCount,
         scanRaffleEntriesCount: completionReward.scanRaffleEntriesCount,
