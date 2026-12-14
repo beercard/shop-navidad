@@ -108,6 +108,7 @@
 /* Estadísticas de campaña (prefijo .stats-). Barras de un solo tono para magnitudes; el canal y los estados
    llevan siempre texto además del color. Las tablas se desplazan dentro de su contenedor, nunca la página. */
 .admin-app .stats { display: grid; gap: 18px; min-width: 0; }
+.admin-app .stats .stats-subhead { margin: 4px 0 -8px; font-size: 1rem; font-weight: 700; }
 .admin-app .stats[aria-busy="true"] .stats-tiles, .admin-app .stats[aria-busy="true"] > .panel:not(.stats-toolbar), .admin-app .stats[aria-busy="true"] > .two-col { opacity: .6; }
 .admin-app .stats-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 20px; }
 .admin-app .stats-toolbar-title { min-width: 0; flex: 1 1 280px; }

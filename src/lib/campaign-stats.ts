@@ -75,12 +75,16 @@ export type CampaignStats = {
   campaigns: { id: string; slug: string; name: string; status: string }[];
   tracking: { posterViewsSince: string | null };
   headline: { participants: number; toques: number; prizesAwarded: number; prizesRedeemed: number; redemptionRate: number | null; uniqueVisitors: number; posterViews: number };
+  /** Estado real de los cupones: stock que queda por entregar, canjes validados en el local, canjes en la plataforma propia del local (se marcan solos), sin canjear y vigentes, y vencidos. */
+  coupons: { available: number; redeemedInStore: number; redeemedOnPlatform: number; pending: number; expired: number };
   funnel: { visited: number; registered: number; played: number; completedAll: number; totalPosters: number; droppedBeforeRegistering: number; registeredWithoutPlaying: number };
   completion: { totalPosters: number; completedAll: number; distribution: { posters: number; participants: number }[] };
   posters: {
     cardId: string; publicId: string; number: number | null; wish: string; location: string | null; status: string;
     views: number; uniqueVisitors: number; viewsByChannel: ChannelCounts;
     toques: number; toquesByChannel: ChannelCounts; prizesAwarded: number; conversionRate: number | null;
+    /** Cupones de los premios que salieron en esta esfera, por estado. */
+    redeemedInStore: number; redeemedOnPlatform: number; pendingCoupons: number; expiredCoupons: number;
   }[];
   prizes: {
     id: string; name: string; active: boolean; totalStock: number; remainingStock: number;
@@ -226,6 +230,15 @@ export async function getCampaignStats(shopping: { id: string; slug: string; nam
     toquesMap.set(row.card_id, entry);
   }
   const brand = shopping.slug as ShoppingBrandId;
+  const couponsByCard = new Map((await prisma.$queryRaw<{ card_id: string; in_store: number; on_platform: number; pending: number; expired: number }[]>(Prisma.sql`
+    SELECT pt."cardId" AS card_id,
+      (count(*) FILTER (WHERE rc.status = 'REDEEMED' AND rc."redeemedById" IS NOT NULL))::int AS in_store,
+      (count(*) FILTER (WHERE rc.status = 'REDEEMED' AND rc."redeemedById" IS NULL))::int AS on_platform,
+      (count(*) FILTER (WHERE rc.status = 'ISSUED' AND rc."expiresAt" > ${now}))::int AS pending,
+      (count(*) FILTER (WHERE rc.status = 'EXPIRED' OR (rc.status = 'ISSUED' AND rc."expiresAt" <= ${now})))::int AS expired
+    FROM redeem_codes rc JOIN participations pt ON pt.id = rc."participationId"
+    WHERE rc."campaignId" = ${campaignId} AND rc."shoppingId" = ${shoppingId}
+    GROUP BY pt."cardId"`)).map((row) => [row.card_id, row]));
   const posters = cards
     .map((card) => {
       const views = viewsMap.get(card.id);
@@ -246,6 +259,10 @@ export async function getCampaignStats(shopping: { id: string; slug: string; nam
         prizesAwarded: plays?.prizes ?? 0,
         // Si hay más toques que visitantes medidos (toques anteriores a la medición de visitas), la conversión no es confiable.
         conversionRate: (plays?.toques ?? 0) <= (views?.visitors ?? 0) ? rate(plays?.toques ?? 0, views?.visitors ?? 0) : null,
+        redeemedInStore: couponsByCard.get(card.id)?.in_store ?? 0,
+        redeemedOnPlatform: couponsByCard.get(card.id)?.on_platform ?? 0,
+        pendingCoupons: couponsByCard.get(card.id)?.pending ?? 0,
+        expiredCoupons: couponsByCard.get(card.id)?.expired ?? 0,
       };
     })
     // Sin actividad, las tarjetas que no son carteles impresos y no están activas no aportan al tablero.
@@ -340,6 +357,15 @@ export async function getCampaignStats(shopping: { id: string; slug: string; nam
   if (unassigned > 0) merchantRows.push({ id: null, name: 'Canjes sin comercio asignado', active: true, redemptions: unassigned });
   merchantRows.sort((a, b) => b.redemptions - a.redemptions || a.name.localeCompare(b.name, 'es'));
 
+  const couponRows = await prisma.$queryRaw<{ in_store: number; on_platform: number; pending: number; expired: number }[]>(Prisma.sql`
+      SELECT (count(*) FILTER (WHERE status = 'REDEEMED' AND "redeemedById" IS NOT NULL))::int AS in_store,
+        (count(*) FILTER (WHERE status = 'REDEEMED' AND "redeemedById" IS NULL))::int AS on_platform,
+        (count(*) FILTER (WHERE status = 'ISSUED' AND "expiresAt" > ${now}))::int AS pending,
+        (count(*) FILTER (WHERE status = 'EXPIRED' OR (status = 'ISSUED' AND "expiresAt" <= ${now})))::int AS expired
+      FROM redeem_codes WHERE "campaignId" = ${campaignId} AND "shoppingId" = ${shoppingId}`);
+  const coupon = couponRows[0] ?? { in_store: 0, on_platform: 0, pending: 0, expired: 0 };
+  const coupons = { available: prizes.filter((prize) => prize.active).reduce((sum, prize) => sum + Math.max(0, prize.remainingStock), 0), redeemedInStore: coupon.in_store, redeemedOnPlatform: coupon.on_platform, pending: coupon.pending, expired: coupon.expired };
+
   return {
     generatedAt: now.toISOString(),
     timezone: 'America/Argentina/Buenos_Aires (UTC-3)',
@@ -349,6 +375,7 @@ export async function getCampaignStats(shopping: { id: string; slug: string; nam
     campaigns: campaigns.map(({ id, slug, name, status }) => ({ id, slug, name, status })),
     tracking: { posterViewsSince: totals.since ? new Date(totals.since).toISOString() : null },
     headline: { participants: registered, toques: playsByDay.reduce((sum, row) => sum + row.toques, 0), prizesAwarded, prizesRedeemed, redemptionRate: rate(prizesRedeemed, prizesAwarded), uniqueVisitors: visited, posterViews: totals.views },
+    coupons,
     funnel: { visited, registered, played, completedAll, totalPosters, droppedBeforeRegistering: Math.max(0, visited - registered), registeredWithoutPlaying },
     completion: { totalPosters, completedAll, distribution },
     posters,

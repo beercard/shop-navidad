@@ -149,6 +149,31 @@ export function StatsDashboard({ shopping, shoppingName }: { shopping: string; s
       <StatTile label="Premios entregados" value={statNumber(headline.prizesAwarded)} detail={headline.toques > 0 ? `${statPercent(statShare(headline.prizesAwarded, headline.toques))} de los toques` : "Sin toques todavía"}/>
       <StatTile label="Tasa de canje" value={statPercent(headline.redemptionRate)} detail={`${statNumber(headline.prizesRedeemed)} de ${statNumber(headline.prizesAwarded)} premios canjeados`}/>
     </div>
+    <h3 className="stats-subhead">Estado de los premios</h3>
+    <div className="metric-grid stats-tiles">
+      <StatTile label="Quedan por entregar" value={statNumber(stats.coupons.available)} detail={stats.coupons.available === 0 ? "Sin stock: los toques nuevos no dan premio instantáneo" : "Unidades en juego de premios activos"}/>
+      <StatTile label="Canjeados en el local" value={statNumber(stats.coupons.redeemedInStore)} detail="Validados por el comercio"/>
+      <StatTile label="Sin canjear todavía" value={statNumber(stats.coupons.pending)} detail="Cupones vigentes en manos de la gente"/>
+      <StatTile label="En plataforma del local" value={statNumber(stats.coupons.redeemedOnPlatform)} detail={`Se marcan solos (Riccollini y similares)${stats.coupons.expired ? ` · ${statNumber(stats.coupons.expired)} vencidos` : ""}`}/>
+    </div>
+    <section className="panel">
+      <PanelHead title="Canjes por esfera"/>
+      <p className="pending-note">De los premios que salieron en cada esfera: cuántos ya se canjearon en el local, cuántos se marcaron solos por canjearse en la plataforma del local y cuántos siguen sin canjear.</p>
+      {posters.length === 0 ? <Empty message="Esta campaña no tiene carteles cargados."/> : <div className="table-wrap stats-table" role="region" aria-label="Tabla de canjes por esfera" tabIndex={0}><table>
+        <caption className="stats-sr">Premios entregados y canjeados por esfera</caption>
+        <thead><tr><th scope="col">Esfera</th><th scope="col" className="stats-num">Premios entregados</th><th scope="col" className="stats-num">Canjeados en el local</th><th scope="col" className="stats-num">En plataforma del local</th><th scope="col" className="stats-num">Sin canjear</th><th scope="col" className="stats-num">Vencidos</th><th scope="col" className="stats-num">% canjeado en el local</th></tr></thead>
+        <tbody>{[...posters].sort((a, b) => (a.number ?? 999) - (b.number ?? 999) || a.publicId.localeCompare(b.publicId)).map((poster) => <tr key={poster.cardId}>
+          <th scope="row" className="stats-poster"><b>{poster.number ? `Cartel ${poster.number}` : poster.publicId} · {poster.wish}</b><small>{poster.location || "Sin ubicación cargada"}</small></th>
+          <td className="stats-num">{statNumber(poster.prizesAwarded)}</td>
+          <td className="stats-num"><b>{statNumber(poster.redeemedInStore)}</b></td>
+          <td className="stats-num">{statNumber(poster.redeemedOnPlatform)}</td>
+          <td className="stats-num">{statNumber(poster.pendingCoupons)}</td>
+          <td className="stats-num">{statNumber(poster.expiredCoupons)}</td>
+          <td className="stats-num">{statPercent(statShare(poster.redeemedInStore, poster.redeemedInStore + poster.redeemedOnPlatform + poster.pendingCoupons + poster.expiredCoupons))}</td>
+        </tr>)}</tbody>
+        <tfoot><tr><th scope="row">Total</th><td className="stats-num">{statNumber(posters.reduce((s, p) => s + p.prizesAwarded, 0))}</td><td className="stats-num"><b>{statNumber(posters.reduce((s, p) => s + p.redeemedInStore, 0))}</b></td><td className="stats-num">{statNumber(posters.reduce((s, p) => s + p.redeemedOnPlatform, 0))}</td><td className="stats-num">{statNumber(posters.reduce((s, p) => s + p.pendingCoupons, 0))}</td><td className="stats-num">{statNumber(posters.reduce((s, p) => s + p.expiredCoupons, 0))}</td><td/></tr></tfoot>
+      </table></div>}
+    </section>
 
     <section className="panel">
       <PanelHead title="Embudo de participación"/>
