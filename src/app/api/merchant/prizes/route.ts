@@ -31,7 +31,8 @@ async function listPrizes(merchantId: string, shoppingId: string) {
     id: prize.id,
     name: prize.name,
     active: prize.active,
-    availableInGame: prize.remainingStock,
+    // Un premio pausado no sale en el juego: no suma en "por salir" aunque le quede stock.
+    availableInGame: prize.active ? Math.max(0, prize.remainingStock) : 0,
     won: count(won, prize.id),
     pending: count(pending, prize.id),
     redeemed: count(redeemedHere, prize.id),
