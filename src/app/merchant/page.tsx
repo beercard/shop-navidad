@@ -12,7 +12,7 @@ import {
 import styles from "./merchant.module.css";
 
 type Screen = "validate" | "history" | "prizes" | "account";
-type MerchantPrize = { id: string; name: string; active: boolean; availableInGame: number; won: number; pending: number; redeemed: number; startsAt: string | null; shared: boolean; canAddStock: boolean };
+type MerchantPrize = { id: string; name: string; active: boolean; availableInGame: number; won: number; pending: number; redeemed: number; startsAt: string | null; shared: boolean };
 type Range = "today" | "week" | "all";
 type Flow =
   | { step: "idle" }
@@ -138,10 +138,6 @@ export default function MerchantPage() {
   const [passwordResult, setPasswordResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [prizes, setPrizes] = useState<MerchantPrize[] | null>(null);
   const [prizesError, setPrizesError] = useState("");
-  const [stockFor, setStockFor] = useState<string | null>(null);
-  const [stockQty, setStockQty] = useState("10");
-  const [stockBusy, setStockBusy] = useState(false);
-  const [stockResult, setStockResult] = useState<{ ok: boolean; text: string } | null>(null);
 
   const headingRef = useRef<HTMLHeadingElement>(null);
   const codeInputRef = useRef<HTMLInputElement>(null);
@@ -334,21 +330,6 @@ export default function MerchantPage() {
 
   /* ---------- Cuenta ---------- */
 
-  async function addStock(event: FormEvent, prize: MerchantPrize) {
-    event.preventDefault();
-    const quantity = Number(stockQty);
-    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 500) { setStockResult({ ok: false, text: "Ingresá una cantidad entre 1 y 500." }); return; }
-    setStockBusy(true); setStockResult(null);
-    try {
-      const data = await api<{ added: number; prizes: MerchantPrize[] }>("/api/merchant/prizes", { method: "POST", body: JSON.stringify({ prizeId: prize.id, quantity }) });
-      setPrizes(data.prizes); setStockFor(null); setStockQty("10");
-      setStockResult({ ok: true, text: `Listo: sumaste ${plural(data.added, "unidad", "unidades")} a «${prize.name}». Ya pueden salir en el juego.` });
-    } catch (error) {
-      if (isSessionLost(error)) { sessionLost(error); return; }
-      setStockResult({ ok: false, text: error instanceof ApiError && error.message ? error.message : "No pudimos sumar el stock. Probá de nuevo." });
-    } finally { setStockBusy(false); }
-  }
-
   async function signOut() {
     setSigningOut(true);
     try { await api("/api/auth/logout", { method: "POST" }); } catch { /* sin conexión: igual se cierra en pantalla */ }
@@ -519,11 +500,11 @@ export default function MerchantPage() {
       {view === "prizes" && <section aria-labelledby="prizes-title">
         <h1 id="prizes-title" ref={headingRef} tabIndex={-1} className={styles.screenTitle}>Tus premios</h1>
         <p className={styles.lead}>Cuántos premios de {merchant.name} quedan por salir en el juego, cuántos ganaron las personas y cuántos ya se canjearon.</p>
-        {stockResult && <Notice kind={stockResult.ok ? "success" : "error"}>{stockResult.text}</Notice>}
         {prizesError && <Notice kind="error">{prizesError} <button type="button" className={styles.textButton} onClick={() => void loadPrizes()}>Reintentar</button></Notice>}
         {!prizes && !prizesError && <div role="status" aria-label="Cargando premios" className={styles.skeletons}><div className={styles.skeleton} /><div className={styles.skeleton} /></div>}
         {prizes && prizes.length === 0 && <div className={styles.empty}><strong>Tu local no tiene premios cargados</strong>Si querés sumar premios, consultá con la administración del shopping.</div>}
         {prizes && prizes.length > 0 && <>
+          <p className={styles.hint}>Para sumar o cambiar premios, consultá con la administración del shopping.</p>
           <div className={styles.prizeTotals}>
             <div><strong>{prizes.reduce((sum, prize) => sum + prize.availableInGame, 0)}</strong><span>por salir en el juego</span></div>
             <div><strong>{prizes.reduce((sum, prize) => sum + prize.pending, 0)}</strong><span>ganados sin retirar</span></div>
@@ -540,21 +521,6 @@ export default function MerchantPage() {
             {prize.availableInGame === 0 && prize.active && <p className={styles.hint}>Se terminó el cupo de este premio: ya no sale en el juego.</p>}
             {prize.startsAt && <p className={styles.hint}>Empieza a salir el {new Date(prize.startsAt).toLocaleDateString("es-AR", { day: "numeric", month: "numeric", timeZone: "America/Argentina/Buenos_Aires" })}.</p>}
             {prize.shared && <p className={styles.hint}>Este premio se comparte con otros locales.</p>}
-            {prize.canAddStock
-              ? stockFor === prize.id
-                ? <form className={styles.form} onSubmit={(event) => void addStock(event, prize)}>
-                  <div className={styles.field}>
-                    <label htmlFor={`qty-${prize.id}`}>¿Cuántas unidades querés sumar?</label>
-                    <input id={`qty-${prize.id}`} className={styles.input} type="number" inputMode="numeric" min={1} max={500} value={stockQty} onChange={(event) => setStockQty(event.target.value)} required />
-                    <p className={styles.hint}>Cada unidad es un premio más que tu local se compromete a entregar. El shopping ve cada carga.</p>
-                  </div>
-                  <div className={styles.pair}>
-                    <button className={cx(styles.button, styles.buttonSecondary)} type="button" disabled={stockBusy} onClick={() => setStockFor(null)}>Cancelar</button>
-                    <button className={cx(styles.button, styles.buttonPrimary)} type="submit" disabled={stockBusy}>{stockBusy && <SpinnerIcon className={styles.spin} />}{stockBusy ? "Sumando…" : "Sumar stock"}</button>
-                  </div>
-                </form>
-                : <button className={cx(styles.button, styles.buttonQuiet)} type="button" onClick={() => { setStockFor(prize.id); setStockQty("10"); setStockResult(null); }}>+ Sumar más unidades (opcional)</button>
-              : prize.active && <p className={styles.hint}>Este premio usa códigos propios de tu local: para sumar más, mandale los códigos nuevos al shopping.</p>}
           </li>)}</ul>
         </>}
       </section>}
