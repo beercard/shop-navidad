@@ -31,6 +31,7 @@ type PublicPayload = {
 
 type PlayResult = {
   status: 'won' | 'no_prize';
+  soldOutMessage?: { title: string; text: string };
   prize?: { id?: string; name: string; description?: string | null; redeemHint?: string | null };
   redeemCode?: string;
   redeemQr?: string;
@@ -297,10 +298,13 @@ export default function ParticipateClient({ cardId, lockedShopping, channel }: {
       ? 'Ya encontraste todas las esferas.'
       : `Seguí buscando esferas: te ${remaining === 1 ? 'queda 1' : `quedan ${remaining}`} por encontrar.`;
 
-  const [titlePlain, titleGold] = replay ? (won ? ['Acá ya', 'ganaste'] : TITLES.already) : TITLES[view];
+  const soldOut = view === 'no_prize' && !replay ? result?.soldOutMessage : undefined;
+  const [titlePlain, titleGold] = replay ? (won ? ['Acá ya', 'ganaste'] : TITLES.already) : soldOut ? splitTitle(soldOut.title) : TITLES[view];
   // `fresh`: el resultado viene de un toque recién hecho (no de una repetición), con su revelación animada.
   const fresh = Boolean(result) && (phase === 'reveal' || phase === 'settled');
-  const lead = replay
+  const lead = soldOut
+    ? soldOut.text
+    : replay
     ? won ? 'Cada esfera se juega una sola vez. Este es el premio que te tocó.' : 'Cada esfera se juega una sola vez, y en esta no hubo premio.'
     : view === 'no_prize' && fresh && wish ? `Tu deseo de ${wish} ya está en el aire. Tu toque navideño quedó registrado.` : view === 'won' && result?.prize?.redeemHint ? 'Guardá este código: lo vas a usar para canjear tu premio.' : LEADS[view];
   const touching = phase === 'touch' && view === 'ready';
@@ -389,7 +393,7 @@ export default function ParticipateClient({ cardId, lockedShopping, channel }: {
             {!won && result?.instantPrizeLimitReached && result.priorInstantPrize?.name
               ? `Ya ganaste tu premio de esta campaña (${cleanPrizeName(result.priorInstantPrize.name)}). Este toque igual quedó registrado. `
               : ''}
-            {keepLooking}
+            {soldOut ? 'Tu toque quedó registrado. Si ganaste premios antes, seguí usándolos en los locales.' : keepLooking}
           </p>
         )}
 
@@ -456,4 +460,12 @@ export default function ParticipateClient({ cardId, lockedShopping, channel }: {
       )}
     </main>
   );
+}
+
+/** Parte un título en dos (la segunda mitad va en dorado), por ejemplo "¡Premios agotados!" → ["¡Premios", "agotados!"]. */
+function splitTitle(title: string): [string, string] {
+  const words = title.trim().split(/\s+/);
+  if (words.length < 2) return ['', title.trim()];
+  const half = Math.ceil(words.length / 2);
+  return [words.slice(0, half).join(' '), words.slice(half).join(' ')];
 }

@@ -508,7 +508,14 @@ export async function playCard(input: {
             collectedPublicIds,
           });
 
+          // Aviso de premios agotados configurado en la campaña (settings.soldOutTitle / soldOutMessage): se muestra
+          // cuando el toque no dio premio, por ejemplo cuando el shopping ya repartió todo su stock.
+          const campaignSettings = (campaign.settings ?? {}) as Record<string, unknown>;
+          const soldOutMessage = !selected && typeof campaignSettings.soldOutMessage === 'string' && campaignSettings.soldOutMessage.trim()
+            ? { title: typeof campaignSettings.soldOutTitle === 'string' && campaignSettings.soldOutTitle.trim() ? campaignSettings.soldOutTitle.trim() : '¡Premios agotados!', text: campaignSettings.soldOutMessage.trim() }
+            : undefined;
           return {
+            soldOutMessage,
             status: selected ? ('won' as const) : ('no_prize' as const),
             prize: selected
               ? { id: selected.id, name: selected.name, description: selected.description, redeemHint: redeemHintOf(selected.details) }
