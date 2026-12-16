@@ -285,6 +285,7 @@ function publicSettings(settings: unknown) {
     'requiredCardIds',
     'completionRewardTitle',
     'completionRewardTerms',
+    'homeNotice',
   ];
   return Object.fromEntries(Object.entries(settings).filter(([key]) => allowed.includes(key)));
 }

@@ -66,6 +66,11 @@ export function CampaignExperience({ initialShopping }: { initialShopping: Shopp
   const [pendingHidden, setPendingHidden] = useState(false);
   useEffect(() => { try { setPendingHidden(sessionStorage.getItem('toque:pendingPrizesHidden') === '1'); } catch { /* sin almacenamiento: se muestra */ } }, []);
   const hidePending = () => { setPendingHidden(true); try { sessionStorage.setItem('toque:pendingPrizesHidden', '1'); } catch { /* sin almacenamiento */ } };
+  const homeNotice = readHomeNotice(campaign?.campaign?.settings);
+  const [homeNoticeHidden, setHomeNoticeHidden] = useState(false);
+  useEffect(() => { try { setHomeNoticeHidden(sessionStorage.getItem('toque:homeNoticeHidden') === '1'); } catch { /* sin almacenamiento: se muestra */ } }, []);
+  const hideHomeNotice = () => { setHomeNoticeHidden(true); try { sessionStorage.setItem('toque:homeNoticeHidden', '1'); } catch { /* sin almacenamiento */ } };
+  const pendingVisible = Boolean(pending && pending.count > 0 && !pendingHidden);
   const replayNames = [...replayCounts].map(([wish, count]) => (count > 1 ? `${wish} (${count})` : wish)).join(', ');
 
   useEffect(() => {
@@ -179,6 +184,19 @@ export function CampaignExperience({ initialShopping }: { initialShopping: Shopp
             </div>
           );
         })()}
+
+        {/* Aviso general de la campaña (p. ej. premios agotados). Si ya se ve el aviso de premios sin usar, no se repite. */}
+        {homeNotice && !homeNoticeHidden && !pendingVisible && view !== 'mis-premios' && (
+          <div className={styles.pendingNotice} role="status" data-testid="home-notice">
+            <span className={styles.pendingIcon} aria-hidden="true">🎄</span>
+            <div>
+              {homeNotice.title && <strong>{homeNotice.title}</strong>}
+              <span>{homeNotice.text}</span>
+              <button type="button" onClick={() => goTo('mis-premios')}>Ver mis premios →</button>
+            </div>
+            <button type="button" className={styles.pendingClose} onClick={hideHomeNotice} aria-label="Ocultar aviso">×</button>
+          </div>
+        )}
 
         <div className={styles.screen}>
           {view === 'inicio' && (
@@ -472,4 +490,13 @@ function daysLeft(iso: string) {
   const last = Date.parse(ar(new Date(new Date(iso).getTime() - 1)));
   const today = Date.parse(ar(new Date()));
   return Math.round((last - today) / 86_400_000);
+}
+
+/** Aviso configurable desde la campaña: settings.homeNotice = { title?, text }. */
+function readHomeNotice(settings: Record<string, unknown> | undefined) {
+  const raw = settings?.homeNotice;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const { title, text } = raw as { title?: unknown; text?: unknown };
+  if (typeof text !== 'string' || !text.trim()) return null;
+  return { title: typeof title === 'string' ? title.trim() : '', text: text.trim() };
 }
