@@ -331,13 +331,12 @@ export async function playCard(input: {
               const newMerchants = eligible.filter((prize) => !prize.merchants.some(({ merchantId }) => wonMerchants.has(merchantId)));
               if (newMerchants.length) preferred = newMerchants;
             }
-            // Con `settings.alwaysWin`, si ya ganó todos los disponibles se permite repetir antes que dejarla sin premio.
-            // El stock y el tope diario se respetan siempre.
-            const allowRepeat = gameSettings.alwaysWin === true && eligible.length === 0;
+            // El tope por persona de cada premio (`maxPerPerson`) se respeta siempre, también con `settings.alwaysWin`:
+            // si ya ganó todos los premios disponibles, este toque queda sin premio en lugar de repetir uno.
             // Con `settings.weightByStock`, la chance de cada premio es proporcional a las unidades que le quedan
             // (por su peso): los de más unidades salen más seguido y los de pocas, menos.
             const weighOf = (prize: (typeof candidates)[number]) => (gameSettings.weightByStock === true ? Math.max(1, prize.remainingStock) * Math.max(1, prize.weight) : prize.weight);
-            const pool = (allowRepeat ? [...releasedPrizes] : [...preferred]).map((prize) => ({ ...prize, weight: weighOf(prize) }));
+            const pool = [...preferred].map((prize) => ({ ...prize, weight: weighOf(prize) }));
             const dayStart = startOfArgentinaDay(now);
             while (pool.length && !selected) {
               const weighted = chooseWeighted(pool);

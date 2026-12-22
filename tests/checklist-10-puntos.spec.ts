@@ -380,16 +380,15 @@ test.describe.serial('Verificación real de los 10 puntos del checklist E2E (Toq
       expect(new Set(won).size).toBe(3);
       expect(won.sort()).toEqual(sb.prizes.map((p) => p.id).sort());
 
-      // Ya ganó todos los distintos: con `alwaysWin` vuelve a ganar (se permite repetir antes que dejarla sin premio).
+      // Ya ganó todos los distintos: aun con `alwaysWin` no repite (cada premio, una vez por persona).
       const fourth = await (await play(api, sb.slug, sb.cardIds[3])).json();
-      expect(fourth.status).toBe('won');
-      expect(won).toContain(fourth.prize.id);
+      expect(fourth.status).not.toBe('won');
+      expect(fourth.prize ?? null).toBeNull();
 
-      // No hay tope de premios por persona: otra persona también gana.
+      // Otra persona sí gana.
       const other = await registeredClient(sb.slug);
       const otherPlay = await (await play(other.api, sb.slug, sb.cardIds[0])).json();
       expect(otherPlay.status).toBe('won');
-      expect(otherPlay.redeemCode).not.toBe(fourth.redeemCode);
     });
   });
 
